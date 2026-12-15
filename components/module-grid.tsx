@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Capacitor } from "@capacitor/core"
 import { Haptics, ImpactStyle } from "@capacitor/haptics"
-import type { LucideIcon } from "lucide-react"
+import { GripVertical, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DevBadge, NewBadge } from "@/components/badges"
 import { moveModule } from "@/lib/module-order"
@@ -16,6 +16,9 @@ export interface TileDef {
   name: string
   desc: string
 }
+
+/** "grid": the tiles of the first version. "list": one card per row (iOS-style list). */
+export type TileVariant = "grid" | "list"
 
 const HOLD_MS = 450 // press and hold to start moving a tile from the normal screen
 const HOLD_MS_EDIT = 160 // already in the move mode: a short hold tells a drag from a scroll
@@ -31,18 +34,39 @@ const Badge = ({ kind, className }: { kind?: "dev" | "new"; className?: string }
   kind === "dev" ? <DevBadge className={className} /> : kind === "new" ? <NewBadge className={className} /> : null
 
 /** What a tile shows (also used for the copy that follows the finger). */
-function TileBody({ tile }: { tile: TileDef }) {
+function TileBody({ tile, variant, reordering }: { tile: TileDef; variant: TileVariant; reordering: boolean }) {
   const Icon = tile.icon
+  // The ring of a new module (the arc running around it, and the cover that hides its middle).
+  const ring =
+    tile.badge === "new" ? (
+      <>
+        <span className="tile-ring" aria-hidden>
+          <i />
+        </span>
+        <span className="tile-cover" aria-hidden />
+      </>
+    ) : null
+
+  if (variant === "list") {
+    return (
+      <>
+        {ring}
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+          <Icon className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[17px] font-semibold leading-tight">{tile.name}</span>
+          <span className="block truncate text-[13px] leading-snug text-muted-foreground">{tile.desc}</span>
+        </span>
+        <Badge kind={tile.badge} className="shrink-0" />
+        {reordering && <GripVertical className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />}
+      </>
+    )
+  }
+
   return (
     <>
-      {tile.badge === "new" && (
-        <>
-          <span className="tile-ring" aria-hidden>
-            <i />
-          </span>
-          <span className="tile-cover" aria-hidden />
-        </>
-      )}
+      {ring}
       <Badge kind={tile.badge} className="absolute right-2 top-2" />
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary transition duration-200 group-hover:bg-primary group-hover:text-primary-foreground">
         <Icon className="h-7 w-7" />
@@ -55,6 +79,9 @@ function TileBody({ tile }: { tile: TileDef }) {
 
 const baseCls =
   "group relative flex flex-col items-center gap-3 rounded-2xl border px-3 pb-5 pt-8 text-center transition-[border-color,box-shadow,transform] duration-200"
+
+const listCls =
+  "group relative flex items-center gap-3 rounded-2xl border p-3 text-left transition-[border-color,box-shadow,transform] duration-200"
 
 interface Press {
   id: string
@@ -82,6 +109,7 @@ export function ModuleGrid({
   tiles,
   order,
   reordering,
+  variant = "grid",
   onReordering,
   onOrder,
   onCommit,
@@ -90,6 +118,7 @@ export function ModuleGrid({
   tiles: TileDef[]
   order: string[]
   reordering: boolean
+  variant?: TileVariant
   onReordering: (on: boolean) => void
   /** The order changed (live, while dragging). */
   onOrder: (order: string[]) => void
@@ -312,7 +341,15 @@ export function ModuleGrid({
 
   const onKeyDown = (e: React.KeyboardEvent, id: string) => {
     if (!reordering) return
-    const delta = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" ? -2 : e.key === "ArrowDown" ? 2 : 0
+    // One row of tiles is two places in the grid, and one place in the list.
+    const row = variant === "list" ? 1 : 2
+    const sideways = variant === "grid"
+    const delta =
+      e.key === "ArrowLeft" && sideways ? -1
+      : e.key === "ArrowRight" && sideways ? 1
+      : e.key === "ArrowUp" ? -row
+      : e.key === "ArrowDown" ? row
+      : 0
     if (!delta) return
     e.preventDefault()
     const next = moveModule(order, id, delta)
@@ -328,12 +365,16 @@ export function ModuleGrid({
 
   return (
     <>
-      <nav ref={nav} className="relative grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <nav
+        ref={nav}
+        className={cn(variant === "list" ? "relative flex flex-col gap-2.5" : "relative grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4")}
+      >
         {order.map((id, i) => {
           const tile = byId.get(id)
           if (!tile) return null
           const isDragged = id === dragId
           const isSelected = id === selectedId
+          const cell = variant === "list" ? listCls : baseCls
           return (
             <button
               key={id}
@@ -354,19 +395,20 @@ export function ModuleGrid({
                 WebkitTouchCallout: "none",
               }}
               className={cn(
-                baseCls,
+                cell,
                 "select-none",
                 !introDone && "tile-enter",
                 tile.badge === "new" ? "tile-new border-transparent" : "border-border/50 bg-card/80",
                 tile.badge === "dev" && !reordering && "tile-breathe",
-                reordering && !isDragged && !isSelected && "tile-jig",
+                // the list does not shake in the move mode: its rows show the move with the lift and the dashed place
+                variant === "grid" && reordering && !isDragged && !isSelected && "tile-jig",
                 reordering && "!border-dashed !border-primary/60",
                 isSelected && "tile-lifted",
                 isDragged && "tile-slot",
                 !reordering && "hover:border-primary/50 hover:shadow-lg hover:shadow-primary/10 active:scale-95"
               )}
             >
-              <TileBody tile={tile} />
+              <TileBody tile={tile} variant={variant} reordering={reordering} />
             </button>
           )
         })}
@@ -381,13 +423,13 @@ export function ModuleGrid({
           }}
           aria-hidden
           className={cn(
-            baseCls,
+            variant === "list" ? listCls : baseCls,
             "tile-float pointer-events-none fixed left-0 top-0 z-40 !border-solid",
             dragged.badge === "new" ? "tile-new border-transparent" : "border-primary bg-card"
           )}
           style={{ width: floatSize.w, height: floatSize.h, transition: settling ? "transform 200ms cubic-bezier(0.2, 0.9, 0.25, 1)" : "none" }}
         >
-          <TileBody tile={dragged} />
+          <TileBody tile={dragged} variant={variant} reordering={reordering} />
         </div>
       )}
     </>

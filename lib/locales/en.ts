@@ -17,6 +17,7 @@ export const en: AppText = {
   },
   home: {
     reorder: "Reorder modules",
+    edit: "Edit",
     reorderHint: "Hold and drag a tile to move it. Or tap a tile, then tap where it should go.",
     reorderDone: "Done",
     reorderReset: "Default order",

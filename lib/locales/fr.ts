@@ -17,6 +17,7 @@ export const fr: AppText = {
   },
   home: {
     reorder: "Réorganiser les modules",
+    edit: "Modifier",
     reorderHint: "Maintenez et glissez une tuile pour la déplacer. Ou touchez une tuile, puis l'endroit où la placer.",
     reorderDone: "Terminé",
     reorderReset: "Ordre par défaut",

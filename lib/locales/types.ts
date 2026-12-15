@@ -24,6 +24,7 @@ export interface AppText {
   home: {
     tagline: string
     reorder: string
+    edit: string
     reorderHint: string
     reorderDone: string
     reorderReset: string

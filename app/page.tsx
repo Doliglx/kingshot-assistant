@@ -6,7 +6,6 @@ import { App as CapacitorApp } from "@capacitor/app"
 import {
   ArrowLeft,
   Crosshair,
-  LayoutGrid,
   MessageSquareText,
   MousePointerClick,
   Package,
@@ -21,7 +20,6 @@ import {
 import { cn } from "@/lib/utils"
 import { useSettings } from "@/components/app-settings"
 import { SettingsSheet } from "@/components/settings-sheet"
-import { AppLogo } from "@/components/app-logo"
 import { ResourceCalculator } from "@/components/resource-calculator"
 import { Frakinator } from "@/components/frakinator"
 import { RatioCalculator } from "@/components/ratio-calculator"
@@ -136,54 +134,54 @@ export default function KingshotAssistant() {
       {/* Ambient glow in the accent colour */}
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_30%,color-mix(in_oklch,var(--primary)_10%,transparent),transparent_60%)]" />
 
-      {/* ---------- Home: module tiles ---------- */}
+      {/* ---------- Home: navigation bar, large title, list of modules ---------- */}
       <div
         className={cn(
-          "relative mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 py-6 sm:px-6",
+          "relative mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 sm:px-6",
           reordering && "pb-28",
           active && !closing && "pointer-events-none"
         )}
         aria-hidden={!!active}
       >
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setReordering((r) => !r)}
-            aria-label={t.home.reorder}
-            aria-pressed={reordering}
-            className={cn(
-              "flex h-11 w-11 items-center justify-center rounded-xl border bg-card/80 transition active:scale-95",
-              reordering
-                ? "border-primary text-primary"
-                : "border-border/50 text-muted-foreground hover:border-primary/40 hover:text-foreground"
-            )}
-          >
-            <LayoutGrid className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label={t.common.settings}
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/50 bg-card/80 text-muted-foreground transition hover:border-primary/40 hover:text-foreground active:scale-95"
-          >
-            <SettingsIcon className="h-5 w-5" />
-          </button>
-        </div>
+        {/* Bar at the top, always visible while the list scrolls: logo on the left, edit and settings on the right. */}
+        <nav className="sticky top-0 z-20 -mx-4 flex h-14 items-center justify-between bg-background/85 px-4 backdrop-blur-xl sm:-mx-6 sm:px-6">
+          <div role="img" aria-label="KingShot Assistant" className="neon-logo flex h-9 w-9 items-center justify-center rounded-xl border-2 text-[0.8rem] font-black leading-none">
+            KS
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setReordering((r) => !r)}
+              className={cn(
+                "flex h-11 items-center rounded-xl px-3 text-[17px] transition active:scale-95",
+                reordering ? "font-bold text-primary" : "font-medium text-primary"
+              )}
+            >
+              {reordering ? t.home.reorderDone : t.home.edit}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={t.common.settings}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-muted-foreground transition hover:text-foreground active:scale-95"
+            >
+              <SettingsIcon className="h-5 w-5" />
+            </button>
+          </div>
+        </nav>
 
-        <div className="flex flex-1 flex-col justify-center gap-8 pb-10">
-          <header className="flex flex-col items-center text-center">
-            <AppLogo className="mb-5 h-20 w-20" />
-            <h1 className="bg-gradient-to-b from-foreground to-primary bg-clip-text text-3xl font-black uppercase tracking-tight text-transparent sm:text-4xl">
-              KingShot Assistant
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">{ready ? t.home.tagline : " "}</p>
-          </header>
+        <header className="mt-2 px-1">
+          <h1 className="text-[34px] font-extrabold leading-tight tracking-tight">KingShot</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{ready ? t.home.tagline : " "}</p>
+        </header>
 
+        <div className="mt-6">
           {ready && (
             <ModuleGrid
               tiles={tiles}
               order={order}
               reordering={reordering}
+              variant="list"
               onReordering={setReordering}
               onOrder={setOrder}
               onCommit={saveOrder}
@@ -192,7 +190,7 @@ export default function KingshotAssistant() {
           )}
         </div>
 
-        <footer className="space-y-1 text-center">
+        <footer className="mt-10 space-y-1 pb-10 text-center">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Kingshot Assistant</p>
           <p className="text-xs text-muted-foreground">
             Made with <span aria-label="love">❤️</span> by
@@ -246,13 +244,6 @@ export default function KingshotAssistant() {
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border/50 text-muted-foreground transition active:scale-95 disabled:opacity-30"
             >
               <RotateCcw className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setReordering(false)}
-              className="h-11 shrink-0 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground transition active:scale-95"
-            >
-              {t.home.reorderDone}
             </button>
           </div>
         </div>
