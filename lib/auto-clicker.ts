@@ -239,6 +239,19 @@ export function terrorTemplate(name: string, labels: readonly string[] = []): Cl
 }
 
 // ---------------------------------------------------------------------
+/**
+ * The Terror macro saved by an earlier version (no screen size recorded) is
+ * replaced by the current one, keeping its id and its place in the list.
+ * Returns null when there is nothing to replace.
+ */
+export function replaceLegacyTerror(list: ClickConfig[], name: string, labels: readonly string[]): ClickConfig[] | null {
+  const at = list.findIndex((c) => c.name === name && c.refWidth == null && c.targets.length === TERROR_STEPS.length)
+  if (at < 0) return null
+  const next = [...list]
+  next[at] = { ...terrorTemplate(name, labels), id: list[at].id }
+  return next
+}
+
 // Sharing macros
 
 const EXPORT_KIND = "kingshot-assistant/macro"

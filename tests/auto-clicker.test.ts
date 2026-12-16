@@ -1,6 +1,13 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { exportConfig, healingTemplate, importConfigs, sanitizeConfig, terrorTemplate } from "../lib/auto-clicker"
+import {
+  exportConfig,
+  healingTemplate,
+  importConfigs,
+  replaceLegacyTerror,
+  sanitizeConfig,
+  terrorTemplate,
+} from "../lib/auto-clicker"
 import { macroFileName } from "../lib/macro-io"
 
 describe("macro screen size", () => {
@@ -42,6 +49,26 @@ describe("macro screen size", () => {
     assert.equal(macroFileName("Terror"), "kingshot-assistant-macro-Terror.json")
     assert.equal(macroFileName("Mélée !"), "kingshot-assistant-macro-Melee.json")
     assert.equal(macroFileName("???"), "kingshot-assistant-macro-macro.json")
+  })
+
+  it("replaces the Terror of earlier versions, keeping its id and place", () => {
+    const old = { ...terrorTemplate("Terror"), id: "keep-me", refWidth: null, refHeight: null }
+    const list = [healingTemplate("Heal", "Heal"), old]
+    const out = replaceLegacyTerror(list, "Terror", [])
+    assert.ok(out)
+    assert.equal(out[0], list[0])
+    assert.equal(out[1].id, "keep-me")
+    assert.equal(out[1].refWidth, 1080)
+    assert.equal(out[1].targets.length, 8)
+  })
+
+  it("leaves alone a Terror that already records its screen, and other macros", () => {
+    const current = terrorTemplate("Terror")
+    assert.equal(replaceLegacyTerror([current], "Terror", []), null)
+    const other = { ...terrorTemplate("Terror"), refWidth: null, refHeight: null, targets: [] as never[] }
+    assert.equal(replaceLegacyTerror([other], "Terror", []), null)
+    const named = { ...terrorTemplate("Mine"), refWidth: null, refHeight: null }
+    assert.equal(replaceLegacyTerror([named], "Terror", []), null)
   })
 
   it("export and import keep the screen size", () => {

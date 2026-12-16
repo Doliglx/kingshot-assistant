@@ -43,6 +43,7 @@ import {
   cycleDurationMs,
   exportConfig,
   healingTemplate,
+  replaceLegacyTerror,
   importConfigs,
   loadAppearance,
   loadConfigs,
@@ -266,6 +267,12 @@ export function AutoClicker() {
   const refresh = useCallback(async () => {
     try {
       let list = await loadConfigs()
+      // The Terror macro of earlier versions has no screen size: replace it with the current one.
+      const replaced = replaceLegacyTerror(list, a.terrorName, a.terrorSteps)
+      if (replaced) {
+        list = replaced
+        await saveConfigs(list)
+      }
       // First visit: add the two ready-made macros once.
       let seeded = true
       try {
