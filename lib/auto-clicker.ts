@@ -43,6 +43,12 @@ export interface ClickConfig {
   stop: StopRule
   cycles: number
   durationSec: number
+  /**
+   * Screen the positions were placed on, in real pixels. Positions are scaled
+   * when played on another size. Null when not recorded (older macros).
+   */
+  refWidth: number | null
+  refHeight: number | null
   targets: ClickTarget[]
 }
 
@@ -74,6 +80,9 @@ const clamp = (v: unknown, [min, max]: readonly [number, number], fallback: numb
   const n = typeof v === "number" ? v : typeof v === "string" ? parseFloat(v) : NaN
   return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback
 }
+
+const screenSide = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v >= 100 && v <= 10_000 ? Math.round(v) : null
 
 const coord = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 20_000 ? Math.round(v) : null
@@ -109,6 +118,8 @@ export function newConfig(name: string, mode: ClickMode, labels: string[] = []):
     stop: "infinite",
     cycles: 10,
     durationSec: 60,
+    refWidth: null,
+    refHeight: null,
     targets: Array.from({ length: count }, (_, i) => newTarget(labels[i] ?? "")),
   }
 }
@@ -138,6 +149,9 @@ export function sanitizeConfig(raw: unknown): ClickConfig | null {
       size: t.size == null ? null : clamp(t.size, MARKER_RANGE, 46),
     }))
   if (targets.length === 0) targets.push(newTarget())
+  // A screen size is kept only when both sides are present and plausible.
+  const refW = screenSide(o.refWidth)
+  const refH = screenSide(o.refHeight)
   return {
     id: text(o.id, 64) || newId(),
     name: text(o.name, LIMITS.name),
@@ -147,6 +161,8 @@ export function sanitizeConfig(raw: unknown): ClickConfig | null {
     stop: o.stop === "cycles" || o.stop === "duration" ? o.stop : "infinite",
     cycles: clamp(o.cycles, LIMITS.cycles, 10),
     durationSec: clamp(o.durationSec, LIMITS.durationSec, 60),
+    refWidth: refW && refH ? refW : null,
+    refHeight: refW && refH ? refH : null,
     targets,
   }
 }
@@ -190,7 +206,7 @@ export function healingTemplate(name: string, label: string): ClickConfig {
 /**
  * Terror rallies, one every 2 minutes: search, pick the Terror, rally, confirm…
  * then wait 2 minutes on the last step. Positions were recorded on a
- * 1080 × 2340 screen; on another screen, move the markers once.
+ * 1080 × 2340 screen; the positions are scaled to the screen they run on.
  */
 const TERROR_STEPS: Array<[x: number, y: number, tapMs: number, delayAfterMs: number]> = [
   [71, 1741, 20, 900],
@@ -206,6 +222,8 @@ const TERROR_STEPS: Array<[x: number, y: number, tapMs: number, delayAfterMs: nu
 /** `labels`: the name of each step, in the app's language. */
 export function terrorTemplate(name: string, labels: readonly string[] = []): ClickConfig {
   const c = newConfig(name, "multi")
+  c.refWidth = 1080
+  c.refHeight = 2340
   c.intervalMs = 1000
   c.startDelaySec = 1
   c.targets = TERROR_STEPS.map(([x, y, tapMs, delayAfterMs], i) => ({

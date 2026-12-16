@@ -220,6 +220,7 @@ public class AutoClickService extends AccessibilityService {
         int y = panelParams != null ? panelParams.y : dp(96);
         hidePanel();
         config = loaded;
+        fitToScreen(config);
         selected = 0;
         buildPanel(x, y, settingsOpen);
         rebuildMarkers();
@@ -1145,6 +1146,7 @@ public class AutoClickService extends AccessibilityService {
         AutoClickStore.Config loaded = AutoClickStore.load(this, id);
         if (loaded == null) return;
         config = loaded;
+        fitToScreen(config);
         selected = 0;
         rebuildMarkers();
         persist(); // stores the default positions of targets never placed before
@@ -1155,6 +1157,10 @@ public class AutoClickService extends AccessibilityService {
     private void persist() {
         if (config == null) return;
         for (Marker m : markers) m.syncToTarget();
+        // The positions above are in this screen's pixels: record the screen with them.
+        DisplayMetrics dm = realMetrics();
+        config.refW = dm.widthPixels;
+        config.refH = dm.heightPixels;
         AutoClickStore.save(this, config);
         AutoClickStore.saveAppearance(this, appearance);
     }
@@ -1384,6 +1390,37 @@ public class AutoClickService extends AccessibilityService {
         DisplayMetrics dm = new DisplayMetrics();
         wm.getDefaultDisplay().getRealMetrics(dm);
         return dm;
+    }
+
+    /**
+     * A macro stores absolute pixels of the screen it was placed on. When this
+     * screen is another size (for example after a resolution change), the
+     * positions are scaled to it. A macro with no recorded screen is taken to be
+     * on this one. Rotation is not handled: positions are kept as they are.
+     */
+    private void fitToScreen(AutoClickStore.Config c) {
+        DisplayMetrics dm = realMetrics();
+        int w = dm.widthPixels, h = dm.heightPixels;
+        if (c.refW <= 0 || c.refH <= 0) {
+            c.refW = w;
+            c.refH = h;
+            return;
+        }
+        if (c.refW == w && c.refH == h) return;
+        if ((c.refW > c.refH) != (w > h)) return; // rotated: not converted
+        float sx = w / (float) c.refW, sy = h / (float) c.refH;
+        for (AutoClickStore.Target t : c.targets) {
+            if (t.placed()) {
+                t.x *= sx;
+                t.y *= sy;
+            }
+            if (t.endPlaced()) {
+                t.x2 *= sx;
+                t.y2 *= sy;
+            }
+        }
+        c.refW = w;
+        c.refH = h;
     }
 
     private int dp(float v) {

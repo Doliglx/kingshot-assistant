@@ -68,6 +68,8 @@ final class AutoClickStore {
         String stop = "infinite"; // infinite | cycles | duration
         int cycles = 10;
         int durationSec = 60;
+        // Screen the positions were placed on, in real pixels. 0 = not recorded.
+        int refW = 0, refH = 0;
         final List<Target> targets = new ArrayList<>();
     }
 
@@ -149,6 +151,8 @@ final class AutoClickStore {
             o.put("stop", cfg.stop);
             o.put("cycles", cfg.cycles);
             o.put("durationSec", cfg.durationSec);
+            o.put("refWidth", cfg.refW > 0 ? cfg.refW : JSONObject.NULL);
+            o.put("refHeight", cfg.refH > 0 ? cfg.refH : JSONObject.NULL);
 
             JSONArray old = o.optJSONArray("targets");
             JSONArray out = new JSONArray();
@@ -244,6 +248,11 @@ final class AutoClickStore {
         c.stop = "cycles".equals(stop) || "duration".equals(stop) ? stop : "infinite";
         c.cycles = (int) clamp(o.optLong("cycles", 10), CYCLES_RANGE[0], CYCLES_RANGE[1]);
         c.durationSec = (int) clamp(o.optLong("durationSec", 60), DURATION_RANGE[0], DURATION_RANGE[1]);
+        long rw = o.optLong("refWidth", 0), rh = o.optLong("refHeight", 0);
+        if (rw >= 100 && rh >= 100 && rw <= 10_000 && rh <= 10_000) {
+            c.refW = (int) rw;
+            c.refH = (int) rh;
+        }
         JSONArray ts = o.optJSONArray("targets");
         if (ts != null) {
             int max = "single".equals(c.mode) ? 1 : MAX_TARGETS;
