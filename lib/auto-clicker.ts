@@ -198,6 +198,8 @@ export function cycleDurationMs(c: ClickConfig): number {
 /** One target tapped every 20 ms: the heal button during batch healing. */
 export function healingTemplate(name: string, label: string): ClickConfig {
   const c = newConfig(name, "single", [label])
+  c.refWidth = 1080
+  c.refHeight = 2340
   c.intervalMs = 20
   c.targets[0] = { ...c.targets[0], label, tapMs: 20 }
   return c

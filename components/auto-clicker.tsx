@@ -9,6 +9,8 @@ import {
   ChevronDown,
   ClipboardPaste,
   Copy,
+  FileDown,
+  FileUp,
   HeartPulse,
   Info,
   Layers,
@@ -31,6 +33,7 @@ import { Label } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 import { accentHex, useSettings } from "@/components/app-settings"
 import { copyText } from "@/lib/clipboard"
+import { readMacroFile, saveMacroFile } from "@/lib/macro-io"
 import {
   AutoClickerNative,
   DEFAULT_APPEARANCE,
@@ -427,8 +430,30 @@ export function AutoClicker() {
     setShareInfo((await copyText(exportConfig(selected))) ? a.exported : "")
   }
 
-  const doImport = () => {
-    const list = importConfigs(importText)
+  const macroFileInput = useRef<HTMLInputElement>(null)
+
+  const exportSelectedFile = async () => {
+    if (!selected) return
+    try {
+      await saveMacroFile(exportConfig(selected), selected.name)
+    } catch (e) {
+      setShareInfo(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const importFromFile = async (e: { target: HTMLInputElement }) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    try {
+      doImport(await readMacroFile(file))
+    } catch {
+      setShareInfo(a.fileError)
+    }
+  }
+
+  const doImport = (text: string = importText) => {
+    const list = importConfigs(text)
     if (!list) {
       setShareInfo(a.importError)
       return
@@ -1089,6 +1114,10 @@ export function AutoClicker() {
               {a.exportBtn}
               {selected ? ` · ${selected.name}` : ""}
             </Button>
+            <Button type="button" variant="outline" className="w-full" disabled={!selected} onClick={exportSelectedFile}>
+              <FileDown className="h-4 w-4" />
+              {a.exportFile}
+            </Button>
             <textarea
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
@@ -1102,10 +1131,21 @@ export function AutoClicker() {
               variant="outline"
               className="w-full"
               disabled={!importText.trim() || configs.length >= LIMITS.configs}
-              onClick={doImport}
+              onClick={() => doImport()}
             >
               <ClipboardPaste className="h-4 w-4" />
               {a.importBtn}
+            </Button>
+            <input ref={macroFileInput} type="file" accept=".json,application/json,text/plain" className="hidden" onChange={importFromFile} />
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              disabled={configs.length >= LIMITS.configs}
+              onClick={() => macroFileInput.current?.click()}
+            >
+              <FileUp className="h-4 w-4" />
+              {a.importFile}
             </Button>
             {shareInfo && <p className="text-xs text-muted-foreground">{shareInfo}</p>}
             <p className="text-xs text-muted-foreground">{a.positionsNote}</p>

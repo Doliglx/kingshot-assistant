@@ -264,6 +264,9 @@ export interface AppText {
     importBtn: string
     importPlaceholder: string
     importError: string
+    exportFile: string
+    importFile: string
+    fileError: string
     positionsNote: string
     compactHelp: string
     tabMacros: string

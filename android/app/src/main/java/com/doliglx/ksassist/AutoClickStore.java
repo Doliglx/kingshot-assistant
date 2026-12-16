@@ -2,8 +2,12 @@ package com.doliglx.ksassist;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.DisplayMetrics;
+import android.view.WindowManager;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -79,13 +83,39 @@ final class AutoClickStore {
 
     static boolean writeRaw(Context ctx, String json) {
         if (json == null || json.length() > MAX_JSON_CHARS) return false;
+        JSONArray incoming;
         try {
-            new JSONArray(json); // must at least be a JSON array
+            incoming = new JSONArray(json); // must at least be a JSON array
         } catch (JSONException e) {
             return false;
         }
-        prefs(ctx).edit().putString(KEY, json).apply();
+        // A macro that is new here (imported or created) and has no recorded screen
+        // is taken to be on this screen. Macros already saved keep what they have.
+        Set<String> known = new HashSet<>();
+        for (String[] m : list(ctx)) known.add(m[0]);
+        DisplayMetrics screen = currentScreen(ctx);
+        for (int i = 0; i < incoming.length(); i++) {
+            JSONObject o = incoming.optJSONObject(i);
+            if (o == null || known.contains(o.optString("id"))) continue;
+            if (o.optLong("refWidth", 0) > 0 && o.optLong("refHeight", 0) > 0) continue;
+            try {
+                o.put("refWidth", screen.widthPixels);
+                o.put("refHeight", screen.heightPixels);
+            } catch (JSONException ignored) {}
+        }
+        String out = incoming.toString();
+        if (out.length() > MAX_JSON_CHARS) return false;
+        prefs(ctx).edit().putString(KEY, out).apply();
         return true;
+    }
+
+    /** Real size of this screen in pixels, the same measure the service uses. */
+    @SuppressWarnings("deprecation")
+    static DisplayMetrics currentScreen(Context ctx) {
+        DisplayMetrics dm = new DisplayMetrics();
+        WindowManager wm = (WindowManager) ctx.getApplicationContext().getSystemService(Context.WINDOW_SERVICE);
+        wm.getDefaultDisplay().getRealMetrics(dm);
+        return dm;
     }
 
     /** Loads one macro by id, or null when it does not exist. */

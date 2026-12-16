@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { exportConfig, importConfigs, sanitizeConfig, terrorTemplate } from "../lib/auto-clicker"
+import { exportConfig, healingTemplate, importConfigs, sanitizeConfig, terrorTemplate } from "../lib/auto-clicker"
+import { macroFileName } from "../lib/macro-io"
 
 describe("macro screen size", () => {
   it("keeps the screen the positions were placed on", () => {
@@ -28,6 +29,19 @@ describe("macro screen size", () => {
     const c = terrorTemplate("Terror")
     assert.equal(c.refWidth, 1080)
     assert.equal(c.refHeight, 2340)
+  })
+
+  it("the ready-made healing macro records the 1080 x 2340 screen", () => {
+    const c = healingTemplate("Heal", "Heal")
+    assert.equal(c.refWidth, 1080)
+    assert.equal(c.refHeight, 2340)
+  })
+
+  it("names macro files from the macro name", () => {
+    assert.equal(macroFileName("Multiple targets"), "kingshot-assistant-macro-Multiple-targets.json")
+    assert.equal(macroFileName("Terror"), "kingshot-assistant-macro-Terror.json")
+    assert.equal(macroFileName("Mélée !"), "kingshot-assistant-macro-Melee.json")
+    assert.equal(macroFileName("???"), "kingshot-assistant-macro-macro.json")
   })
 
   it("export and import keep the screen size", () => {
