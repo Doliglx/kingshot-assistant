@@ -113,7 +113,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
       <div className="space-y-4">
         {header}
         <Prompt
-          title={T.setupTitle}
+          title={kid === null ? T.setupTitle : S.settings.tokenTitle}
           text={kid === null ? T.setupText : T.needToken}
           button={T.setupButton}
           onClick={() => onNavigate("settings")}
