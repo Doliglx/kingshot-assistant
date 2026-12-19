@@ -5,6 +5,7 @@ import { isLang, type Lang } from "@/lib/messages"
 import { APP_TEXT, LOCALE_TAG, type AppText } from "@/lib/locales"
 import { UI, type UiText } from "@/lib/i18n"
 import { KEYS } from "@/lib/storage-keys"
+import { MODULE_IDS } from "@/lib/module-order"
 
 const STORAGE_KEY = KEYS.settings
 
@@ -58,6 +59,10 @@ export function accentHex(hue: number, l = 0.68, c = 0.2): string {
 interface Settings {
   lang: Lang
   hue: number
+  /** The kingdom number (1 to 99999), or null when it is not set. */
+  kingdom: number | null
+  /** The module whose tile gets the animated glow, or null for none. */
+  favorite: string | null
 }
 
 interface SettingsContextValue extends Settings {
@@ -71,6 +76,8 @@ interface SettingsContextValue extends Settings {
   ready: boolean
   setLang: (lang: Lang) => void
   setHue: (hue: number) => void
+  setKingdom: (kingdom: number | null) => void
+  setFavorite: (id: string | null) => void
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null)
@@ -89,7 +96,7 @@ function applyAccent(hue: number) {
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   // English is the default language until the user picks another one.
-  const [settings, setSettings] = useState<Settings>({ lang: "en", hue: DEFAULT_HUE })
+  const [settings, setSettings] = useState<Settings>({ lang: "en", hue: DEFAULT_HUE, kingdom: null, favorite: null })
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -103,6 +110,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             typeof d.hue === "number" && isFinite(d.hue)
               ? Math.min(360, Math.max(0, d.hue))
               : DEFAULT_HUE,
+          kingdom:
+            Number.isInteger(d.kingdom) && d.kingdom >= 1 && d.kingdom <= 99999 ? (d.kingdom as number) : null,
+          favorite:
+            typeof d.favorite === "string" && (MODULE_IDS as readonly string[]).includes(d.favorite)
+              ? d.favorite
+              : null,
         })
       }
     } catch {
@@ -124,6 +137,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const setLang = useCallback((lang: Lang) => setSettings((s) => ({ ...s, lang })), [])
   const setHue = useCallback((hue: number) => setSettings((s) => ({ ...s, hue })), [])
+  const setKingdom = useCallback((kingdom: number | null) => setSettings((s) => ({ ...s, kingdom })), [])
+  const setFavorite = useCallback((favorite: string | null) => setSettings((s) => ({ ...s, favorite })), [])
 
   const value = useMemo<SettingsContextValue>(
     () => ({
@@ -134,8 +149,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       ready,
       setLang,
       setHue,
+      setKingdom,
+      setFavorite,
     }),
-    [settings, ready, setLang, setHue]
+    [settings, ready, setLang, setHue, setKingdom, setFavorite]
   )
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>

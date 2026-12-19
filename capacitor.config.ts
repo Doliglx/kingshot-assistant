@@ -4,7 +4,7 @@ const config: CapacitorConfig = {
   appId: "com.doliglx.ksassist",
   appName: "KingShot Assistant",
   webDir: "out",
-  backgroundColor: "#090504",
+  backgroundColor: "#000000",
   android: {
     allowMixedContent: false,
   },

@@ -15,6 +15,8 @@ export interface TileDef {
   badge?: "dev" | "new"
   name: string
   desc: string
+  /** The module chosen as favourite in the settings: its tile gets the animation (the BETA and NEW tags always animate). */
+  animated?: boolean
 }
 
 /** "grid": the tiles of the first version. "list": one card per row (iOS-style list). */
@@ -38,7 +40,7 @@ function TileBody({ tile, variant, reordering }: { tile: TileDef; variant: TileV
   const Icon = tile.icon
   // The ring of a new module (the arc running around it, and the cover that hides its middle).
   const ring =
-    tile.badge === "new" ? (
+    tile.animated && tile.badge === "new" ? (
       <>
         <span className="tile-ring" aria-hidden>
           <i />
@@ -398,8 +400,8 @@ export function ModuleGrid({
                 cell,
                 "select-none",
                 !introDone && "tile-enter",
-                tile.badge === "new" ? "tile-new border-transparent" : "border-border/50 bg-card/80",
-                tile.badge === "dev" && !reordering && "tile-breathe",
+                tile.animated && tile.badge === "new" ? "tile-new border-transparent" : "border-border/50 bg-card/80",
+                tile.animated && tile.badge !== "new" && !reordering && "tile-breathe",
                 // the list does not shake in the move mode: its rows show the move with the lift and the dashed place
                 variant === "grid" && reordering && !isDragged && !isSelected && "tile-jig",
                 reordering && "!border-dashed !border-primary/60",
@@ -425,7 +427,7 @@ export function ModuleGrid({
           className={cn(
             variant === "list" ? listCls : baseCls,
             "tile-float pointer-events-none fixed left-0 top-0 z-40 !border-solid",
-            dragged.badge === "new" ? "tile-new border-transparent" : "border-primary bg-card"
+            dragged.animated && dragged.badge === "new" ? "tile-new border-transparent" : "border-primary bg-card"
           )}
           style={{ width: floatSize.w, height: floatSize.h, transition: settling ? "transform 200ms cubic-bezier(0.2, 0.9, 0.25, 1)" : "none" }}
         >

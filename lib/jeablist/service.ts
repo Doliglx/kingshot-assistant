@@ -1,0 +1,101 @@
+// Les données du royaume (accueil, calendrier) et la date du prochain transfert.
+// Chaque lecture passe par le cache : voir cache.ts pour les règles d'appel.
+
+import { apiGet } from "./api"
+import { parseCalendar, parseMysticTop, parseSummary, parseTransfer, type CalendarData, type KingdomSummary, type MysticRow, type TransferGroup } from "./model"
+import { loadResource, type Loaded } from "./cache"
+import { applyTransfer, recordTransferFailure, shouldFetchTransfer, type TransferStore } from "../transfer-logic"
+
+const HOUR = 60 * 60 * 1000
+
+/** Durée de validité de chaque réponse (le classement Mystic Trial ne change qu'une fois par jour côté API). */
+export const TTL = {
+  summary: 6 * HOUR,
+  mystic: 12 * HOUR,
+  calendar: 6 * HOUR,
+}
+
+/** Délai minimum entre deux actualisations manuelles d'une même ressource. */
+export const MANUAL_REFRESH_GAP_MS = 10 * 60 * 1000
+
+export const summaryKey = (kid: number) => `summary:${kid}`
+export const mysticKey = (kid: number) => `mystic:${kid}`
+export const calendarKey = (kid: number) => `calendar:${kid}`
+
+export const fetchSummary = (kid: number, token: string): Promise<KingdomSummary> =>
+  apiGet(`/kingdoms/${kid}`, token).then(parseSummary)
+
+/** Premium: le classement Mystic Trial (top 100) est réservé aux comptes Premium. */
+export const fetchMystic = (kid: number, token: string): Promise<MysticRow[]> =>
+  apiGet(`/kingdoms/${kid}/leaderboards/20`, token).then((raw) => parseMysticTop(raw, 10))
+
+export const fetchCalendar = (kid: number, token: string): Promise<CalendarData> =>
+  apiGet(`/kingdoms/${kid}/calendar`, token).then(parseCalendar)
+
+export const loadKingdomResource = <T>(key: string, ttl: number, fetcher: () => Promise<T>, force = false): Promise<Loaded<T>> =>
+  loadResource(key, ttl, fetcher, force)
+
+// ---- Date du prochain transfert ------------------------------------------------
+
+const TRANSFER_KEY = "ks-assist-transfer-v1"
+
+function isGroup(x: unknown): x is TransferGroup {
+  if (!x || typeof x !== "object") return false
+  const g = x as Partial<TransferGroup>
+  return typeof g.min === "number" && typeof g.max === "number" && typeof g.label === "string" && typeof g.group === "number"
+}
+
+/** The transfer date as last kept on this device (no network call). */
+export function readTransferStore(): TransferStore | null {
+  try {
+    const raw = localStorage.getItem(TRANSFER_KEY)
+    if (!raw) return null
+    const v = JSON.parse(raw) as Partial<TransferStore>
+    if (typeof v.eventDate !== "string" || typeof v.attemptAt !== "number") return null
+    return {
+      eventDate: v.eventDate,
+      event: typeof v.event === "number" ? v.event : null,
+      certainty: v.certainty === "announced" || v.certainty === "predicted" ? v.certainty : null,
+      groups: Array.isArray(v.groups) ? v.groups.filter(isGroup) : [],
+      fetchedAt: typeof v.fetchedAt === "number" ? v.fetchedAt : null,
+      attemptAt: v.attemptAt,
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeTransferStore(s: TransferStore): void {
+  try {
+    localStorage.setItem(TRANSFER_KEY, JSON.stringify(s))
+  } catch {
+    // not kept: the next open asks again
+  }
+}
+
+let transferJob: Promise<TransferStore | null> | null = null
+
+/**
+ * Makes sure the stored transfer date is current. Calls the API only when the
+ * stored date has passed, and at most every 6 hours. Never throws.
+ */
+export function ensureTransfer(token: string): Promise<TransferStore | null> {
+  const prev = readTransferStore()
+  if (!shouldFetchTransfer(prev, Date.now())) return Promise.resolve(prev)
+  if (transferJob) return transferJob
+  transferJob = (async () => {
+    try {
+      const raw = await apiGet("/transfers/groups", token)
+      const next = applyTransfer(prev, parseTransfer(raw), Date.now())
+      writeTransferStore(next)
+      return next
+    } catch {
+      const next = recordTransferFailure(prev, Date.now())
+      writeTransferStore(next)
+      return next
+    } finally {
+      transferJob = null
+    }
+  })()
+  return transferJob
+}

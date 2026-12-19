@@ -5,11 +5,11 @@
 
 :root {
   /* Dark tactical gaming theme - always dark */
-  --background: oklch(0.12 0.01 30);
+  --background: #000000;
   --foreground: oklch(0.95 0.01 80);
-  --card: oklch(0.16 0.01 25);
+  --card: #000000;
   --card-foreground: oklch(0.95 0.01 80);
-  --popover: oklch(0.14 0.01 25);
+  --popover: #000000;
   --popover-foreground: oklch(0.95 0.01 80);
   --primary: oklch(0.68 0.2 343);
   --primary-foreground: oklch(0.98 0 0);
@@ -22,7 +22,7 @@
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.3 0.012 30);
-  --input: oklch(0.1 0.005 25);
+  --input: #0b0b0b;
   --ring: oklch(0.68 0.2 343);
   --chart-1: oklch(0.68 0.2 343);
   --chart-2: oklch(0.85 0.15 33);
@@ -30,7 +30,7 @@
   --chart-4: oklch(0.55 0.05 60);
   --chart-5: oklch(0.45 0.03 50);
   --radius: 0.75rem;
-  --sidebar: oklch(0.14 0.01 25);
+  --sidebar: #000000;
   --sidebar-foreground: oklch(0.95 0.01 80);
   --sidebar-primary: oklch(0.68 0.2 343);
   --sidebar-primary-foreground: oklch(0.98 0 0);
@@ -41,11 +41,11 @@
 }
 
 .dark {
-  --background: oklch(0.12 0.01 30);
+  --background: #000000;
   --foreground: oklch(0.95 0.01 80);
-  --card: oklch(0.16 0.01 25);
+  --card: #000000;
   --card-foreground: oklch(0.95 0.01 80);
-  --popover: oklch(0.14 0.01 25);
+  --popover: #000000;
   --popover-foreground: oklch(0.95 0.01 80);
   --primary: oklch(0.68 0.2 343);
   --primary-foreground: oklch(0.98 0 0);
@@ -58,14 +58,14 @@
   --destructive: oklch(0.55 0.22 25);
   --destructive-foreground: oklch(0.98 0 0);
   --border: oklch(0.3 0.012 30);
-  --input: oklch(0.1 0.005 25);
+  --input: #0b0b0b;
   --ring: oklch(0.68 0.2 343);
   --chart-1: oklch(0.68 0.2 343);
   --chart-2: oklch(0.85 0.15 33);
   --chart-3: oklch(0.5 0.08 55);
   --chart-4: oklch(0.55 0.05 60);
   --chart-5: oklch(0.45 0.03 50);
-  --sidebar: oklch(0.14 0.01 25);
+  --sidebar: #000000;
   --sidebar-foreground: oklch(0.95 0.01 80);
   --sidebar-primary: oklch(0.68 0.2 343);
   --sidebar-primary-foreground: oklch(0.98 0 0);
@@ -231,6 +231,9 @@
   .fade-enter {
     animation-duration: 1ms;
   }
+  .tab-dot {
+    transition: none;
+  }
 }
 
 /* Hue slider used in the settings sheet */
@@ -387,6 +390,12 @@
   to {
     background-position: -200% 0;
   }
+}
+
+/* Accent disc of the tab bar: it slides to the chosen tab, with a slight overshoot. */
+.tab-dot {
+  transition: transform 480ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
 }
 
 /* Tiles of the modules still in test: the neon border breathes. */
