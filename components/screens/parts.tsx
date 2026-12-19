@@ -72,12 +72,30 @@ export function Prompt({ title, text, button, onClick }: { title: string; text: 
   )
 }
 
-/** Titre d'un écran, avec un sous-titre et une action à droite. */
-export function ScreenHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
+/** Titre d'un écran, avec un sous-titre et une action à droite. `badge` : titre encadré comme le logo KS. */
+export function ScreenHeader({
+  title,
+  subtitle,
+  action,
+  badge = false,
+}: {
+  title: string
+  subtitle?: string
+  action?: ReactNode
+  badge?: boolean
+}) {
   return (
     <header className="flex items-end justify-between gap-3 px-1 pt-2">
       <div className="min-w-0">
-        <h1 className="text-[34px] font-extrabold leading-tight tracking-tight">{title}</h1>
+        {badge ? (
+          <h1>
+            <span className="neon-logo inline-flex items-center rounded-[1.4rem] border-[3px] bg-[#090504] px-5 py-2 text-[2.1rem] font-black leading-none tracking-tight">
+              {title}
+            </span>
+          </h1>
+        ) : (
+          <h1 className="neon-title text-[34px] font-extrabold leading-tight tracking-tight">{title}</h1>
+        )}
         {subtitle && <p className="mt-0.5 truncate text-sm text-muted-foreground">{subtitle}</p>}
       </div>
       {action}

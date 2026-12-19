@@ -84,7 +84,8 @@ export function HomeScreen({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
 
   const header = (
     <ScreenHeader
-      title="KingShot"
+      title={T.welcome}
+      badge
       subtitle={
         kid !== null
           ? [

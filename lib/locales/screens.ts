@@ -24,6 +24,8 @@ export interface ScreenText {
   home: {
     kingdomLine: (kid: number) => string
     noKingdomLine: string
+    welcome: string
+    modulesTitle: string
     refresh: string
     upToDate: string
     setupTitle: string
@@ -138,6 +140,8 @@ const EN: ScreenText = {
   home: {
     kingdomLine: (kid) => `Kingdom ${kid}`,
     noKingdomLine: "No kingdom set",
+    welcome: "Welcome",
+    modulesTitle: "Tools",
     refresh: "Refresh",
     upToDate: "Up to date",
     setupTitle: "Set up your kingdom",
@@ -272,6 +276,8 @@ const FR: ScreenText = {
   home: {
     kingdomLine: (kid) => `Royaume ${kid}`,
     noKingdomLine: "Royaume non défini",
+    welcome: "Bienvenue",
+    modulesTitle: "Outils",
     refresh: "Actualiser",
     upToDate: "À jour",
     setupTitle: "Configure ton royaume",

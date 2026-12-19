@@ -636,12 +636,23 @@
     0 0 18px color-mix(in oklch, var(--primary) 45%, transparent);
 }
 
+/* Titres des écrans : même lueur et même scintillement que le logo KS. */
+.neon-title {
+  --neon: var(--primary);
+  text-shadow:
+    0 0 4px var(--neon),
+    0 0 12px var(--neon),
+    0 0 26px var(--neon);
+  animation: neon-flicker 5s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tile-jig {
     animation: none;
   }
   .neon-accent,
   .neon-logo,
+  .neon-title,
   .tag-chase > u,
   .tag-chase em,
   .tile-breathe::after,

@@ -10,6 +10,7 @@ import { useSettings } from "@/components/app-settings"
 import { ModuleGrid, type TileDef } from "@/components/module-grid"
 import { onBack } from "@/lib/back-stack"
 import { MODULE_IDS, isDefaultOrder, loadOrder, saveOrder } from "@/lib/module-order"
+import { SCREEN_TEXT } from "@/lib/locales/screens"
 
 export function ModulesScreen({
   tiles,
@@ -22,7 +23,7 @@ export function ModulesScreen({
   onReordering: (on: boolean) => void
   onOpen: (id: string, el: HTMLElement) => void
 }) {
-  const { t, ready } = useSettings()
+  const { t, ready, lang } = useSettings()
   const [order, setOrder] = useState<string[]>([...MODULE_IDS])
 
   useEffect(() => setOrder(loadOrder()), [])
@@ -59,7 +60,7 @@ export function ModulesScreen({
       </nav>
 
       <header className="mt-2 px-1">
-        <h1 className="text-[34px] font-extrabold leading-tight tracking-tight">KingShot</h1>
+        <h1 className="neon-title text-[34px] font-extrabold leading-tight tracking-tight">{SCREEN_TEXT[lang].home.modulesTitle}</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">{ready ? t.home.tagline : " "}</p>
       </header>
 
