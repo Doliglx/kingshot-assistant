@@ -1,0 +1,306 @@
+// Module « Simulateur de combat » : logique pure (sans réseau ni React).
+// Lit les réponses de POST /api/v1/battle-sim/simulate et prépare les répartitions
+// de troupes à tester. Une réponse inattendue donne une valeur vide, jamais une exception.
+
+export type TroopType = "infantry" | "cavalry" | "archer"
+export const TROOP_TYPES: readonly TroopType[] = ["infantry", "cavalry", "archer"]
+
+/** Part de chaque type dans l'armée de l'attaquant (somme = 1). */
+export type Mix = Record<TroopType, number>
+
+type Rec = Record<string, unknown>
+const obj = (x: unknown): Rec => (x && typeof x === "object" && !Array.isArray(x) ? (x as Rec) : {})
+const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : [])
+const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null)
+const isType = (x: unknown): x is TroopType => x === "infantry" || x === "cavalry" || x === "archer"
+
+export type Side = "attacker" | "defender" | "draw"
+const side = (x: unknown): Side | null => (x === "attacker" || x === "defender" || x === "draw" ? x : null)
+
+export interface SimResult {
+  /** Vainqueur du combat « attendu ». */
+  winner: Side | null
+  /** Chances de victoire en %, sur les combats joués. */
+  win: { attacker: number; defender: number; draw: number }
+  runs: number | null
+  /** Pertes moyennes sur les combats joués. */
+  attackerLost: number | null
+  defenderLost: number | null
+  attackerTroops: number | null
+  defenderTroops: number | null
+  /** Ce qui s'est vraiment passé (seulement quand on simule un rapport). */
+  actual: { winner: Side | null; attackerLost: number | null; defenderLost: number | null } | null
+}
+
+export function parseSimResult(raw: unknown): SimResult {
+  const o = obj(raw)
+  const w = obj(o.win_chance)
+  const runs = obj(o.runs)
+  const exp = obj(o.expected)
+  const act = obj(obj(o.report).actual)
+  const hasActual = Object.keys(act).length > 0
+  return {
+    winner: side(o.winner),
+    win: { attacker: num(w.attacker) ?? 0, defender: num(w.defender) ?? 0, draw: num(w.draw) ?? 0 },
+    runs: num(runs.count),
+    attackerLost: num(obj(runs.attacker_lost).mean),
+    defenderLost: num(obj(runs.defender_lost).mean),
+    attackerTroops: num(obj(exp.attacker).troops),
+    defenderTroops: num(obj(exp.defender).troops),
+    actual: hasActual
+      ? { winner: side(act.winner), attackerLost: num(obj(act.attacker).lost), defenderLost: num(obj(act.defender).lost) }
+      : null,
+  }
+}
+
+/** La requête éditable renvoyée avec include=["request"], si elle a une armée d'attaque lisible. */
+export function extractRequest(raw: unknown): Rec | null {
+  const req = obj(obj(raw).request)
+  return arr(obj(req.attacker).troops).length > 0 ? req : null
+}
+
+/** Effectif de chaque type dans l'armée d'attaque d'une requête. */
+export function typeTotals(request: Rec): Mix {
+  const t: Mix = { infantry: 0, cavalry: 0, archer: 0 }
+  for (const row of arr(obj(request.attacker).troops)) {
+    const r = obj(row)
+    const n = num(r.count)
+    if (isType(r.type) && n !== null && n > 0) t[r.type] += n
+  }
+  return t
+}
+
+export const totalOf = (m: Mix): number => m.infantry + m.cavalry + m.archer
+
+/** Les types présents dans l'armée (on ne peut pas créer un type absent du rapport). */
+export const typesIn = (t: Mix): TroopType[] => TROOP_TYPES.filter((k) => t[k] > 0)
+
+export function mixOf(t: Mix): Mix {
+  const total = totalOf(t)
+  if (total <= 0) return { infantry: 0, cavalry: 0, archer: 0 }
+  return { infantry: t.infantry / total, cavalry: t.cavalry / total, archer: t.archer / total }
+}
+
+/**
+ * Une nouvelle requête où l'attaquant garde son total de troupes, réparti selon `mix`.
+ * Dans chaque type, le mélange de tiers et de TG du rapport est conservé.
+ */
+export function applyMix(request: Rec, mix: Mix, runs: number): Rec {
+  const attacker = obj(request.attacker)
+  const rows = arr(attacker.troops).map(obj)
+  const totals = typeTotals(request)
+  const total = totalOf(totals)
+  const troops: Rec[] = []
+  for (const k of TROOP_TYPES) {
+    if (totals[k] <= 0 || mix[k] <= 0) continue
+    const target = total * mix[k]
+    for (const r of rows) {
+      const n = num(r.count)
+      if (r.type !== k || n === null || n <= 0) continue
+      const count = Math.round((target * n) / totals[k])
+      if (count > 0) troops.push({ ...r, count })
+    }
+  }
+  const next: Rec = { ...request, runs, attacker: { ...attacker, troops } }
+  delete next.report
+  delete next.include
+  return next
+}
+
+const round = (x: number) => Math.round(x * 1000) / 1000
+
+/** Toutes les répartitions par pas de `step` (0.1 = 10 %), limitées aux types présents. */
+export function gridMixes(step: number, types: readonly TroopType[]): Mix[] {
+  const n = Math.round(1 / step)
+  const out: Mix[] = []
+  for (let i = 0; i <= n; i++) {
+    for (let c = 0; i + c <= n; c++) {
+      const m: Mix = { infantry: round(i * step), cavalry: round(c * step), archer: round((n - i - c) * step) }
+      if (TROOP_TYPES.every((k) => m[k] === 0 || types.includes(k))) out.push(m)
+    }
+  }
+  return out
+}
+
+/** Les répartitions de la grille `step` à moins de `span` de `center` sur chaque type, centre exclu. */
+export function nearMixes(center: Mix, step: number, span: number, types: readonly TroopType[]): Mix[] {
+  return gridMixes(step, types).filter(
+    (m) => TROOP_TYPES.every((k) => Math.abs(m[k] - center[k]) <= span + 1e-9) && !sameMix(m, center)
+  )
+}
+
+export const sameMix = (a: Mix, b: Mix): boolean => TROOP_TYPES.every((k) => Math.abs(a[k] - b[k]) < 1e-6)
+
+/** Vrai si `a` est meilleur que `b` : plus de victoires, puis plus de pertes infligées. */
+export function better(a: SimResult, b: SimResult | null): boolean {
+  if (!b) return true
+  if (a.win.attacker !== b.win.attacker) return a.win.attacker > b.win.attacker
+  const da = a.defenderLost ?? -1
+  const db = b.defenderLost ?? -1
+  if (Math.abs(da - db) >= 1) return da > db
+  // Mêmes pertes infligées (par exemple un défenseur toujours anéanti) : moins de pertes subies.
+  return (a.attackerLost ?? Infinity) < (b.attackerLost ?? Infinity)
+}
+
+/** Pourcentages saisis (entiers) → répartition, ou null si la somme ne fait pas 100. */
+export function mixFromPercents(p: Record<TroopType, number>): Mix | null {
+  if (TROOP_TYPES.some((k) => !Number.isFinite(p[k]) || p[k] < 0)) return null
+  if (Math.round(p.infantry + p.cavalry + p.archer) !== 100) return null
+  return { infantry: p.infantry / 100, cavalry: p.cavalry / 100, archer: p.archer / 100 }
+}
+
+/** Un ID de mail de rapport : chiffres seulement (1 à 25), espaces autour retirés. */
+export function cleanMailId(raw: string): string | null {
+  const id = raw.trim()
+  return /^\d{1,25}$/.test(id) ? id : null
+}
+
+// ---------- Ralliement : héros du leader et joiners ----------
+
+/** Un héros du catalogue du simulateur (GET /battle-sim/catalog). */
+export interface CatalogHero {
+  name: string
+  troop: TroopType
+  rarity: string
+  /** Génération du héros (1 = dès le début ; les suivantes se débloquent avec le temps). */
+  generation: number
+  hasWidget: boolean
+  /** La compétence active quand le héros est joiner d'un rallye, si le simulateur la modélise. */
+  joinerSkill: string | null
+}
+
+export interface SimCatalog {
+  heroes: CatalogHero[]
+  maxStar: number
+  maxWidget: number
+  /** Combien de joiners le jeu compte (4 d'après le catalogue). */
+  joinersCounted: number
+  heroesPerSide: number
+}
+
+export function parseCatalog(raw: unknown): SimCatalog {
+  const o = obj(raw)
+  const limits = obj(o.limits)
+  const heroes: CatalogHero[] = []
+  for (const h of arr(o.heroes).map(obj)) {
+    if (typeof h.name !== "string" || h.name === "" || !isType(h.troop)) continue
+    const joiner = arr(h.skills)
+      .map(obj)
+      .find((s) => s.joiner === true && s.modelled === true && typeof s.name === "string")
+    heroes.push({
+      name: h.name,
+      troop: h.troop,
+      rarity: typeof h.rarity === "string" ? h.rarity : "",
+      generation: num(h.generation) ?? 1,
+      hasWidget: Object.keys(obj(h.widget)).length > 0,
+      joinerSkill: joiner ? (joiner.name as string) : null,
+    })
+  }
+  const counted = num(limits.joiners_counted)
+  const perSide = num(limits.heroes_per_side)
+  const hl = obj(o.hero_limits)
+  return {
+    heroes,
+    maxStar: num(hl.max_star) ?? 30,
+    maxWidget: num(hl.max_widget) ?? 10,
+    joinersCounted: counted !== null && counted > 0 ? Math.floor(counted) : 4,
+    heroesPerSide: perSide !== null && perSide > 0 ? Math.floor(perSide) : 3,
+  }
+}
+
+/** Vrai si l'attaquant de la requête est un ralliement (pas une attaque solo). */
+export function isRally(request: Rec): boolean {
+  return request.rally === true || arr(obj(request.attacker).joiners).length > 0
+}
+
+/** Les héros du leader : noms et objets complets (étoiles, arme, équipement) tels que le rapport les donne. */
+export function leaderHeroes(request: Rec): Rec[] {
+  return arr(obj(request.attacker).heroes)
+    .map((h) => (typeof h === "string" ? { hero: h } : obj(h)))
+    .filter((h) => typeof h.hero === "string" && h.hero !== "")
+}
+
+export const heroName = (h: Rec): string => (typeof h.hero === "string" ? h.hero : "")
+
+/** Joiners du rapport : nom du héros et niveau de compétence. */
+export function joinersOf(request: Rec): { hero: string; level: number }[] {
+  return arr(obj(request.attacker).joiners)
+    .map(obj)
+    .filter((j) => typeof j.hero === "string")
+    .map((j) => ({ hero: j.hero as string, level: num(j.level) ?? 5 }))
+}
+
+/**
+ * Remplace un héros du leader par un autre en gardant le même investissement
+ * (étoiles, équipement, niveau d'arme si le nouveau héros en a une).
+ * Les compétences sont omises : le simulateur les met alors à leur niveau maximum.
+ */
+export function swapHero(current: Rec, next: CatalogHero, levels: HeroLevels = {}): Rec {
+  const out: Rec = { hero: next.name }
+  const star = levels.star ?? current.star
+  if (star !== undefined) out.star = star
+  if (current.gear !== undefined) out.gear = current.gear
+  const widget = levels.widget ?? current.widget
+  if (next.hasWidget && widget !== undefined) out.widget = widget
+  return out
+}
+
+/** Niveaux choisis pour les héros remplaçants ; absent = comme le héros remplacé. */
+export interface HeroLevels {
+  star?: number
+  widget?: number
+}
+
+/** La plus haute génération de héros vue dans le rapport (leader et joiners) : le joueur l'a débloquée. */
+export function reportGeneration(request: Rec, catalog: SimCatalog): number {
+  const names = [...leaderHeroes(request).map(heroName), ...joinersOf(request).map((j) => j.hero)]
+  let g = 1
+  for (const n of names) {
+    const h = catalog.heroes.find((x) => x.name === n)
+    if (h && h.generation > g) g = h.generation
+  }
+  return g
+}
+
+/** Les héros utilisables : génération débloquée et non exclus par le joueur. */
+export const availableHeroes = (catalog: SimCatalog, maxGen: number, excluded: readonly string[]): CatalogHero[] =>
+  catalog.heroes.filter((h) => h.generation <= maxGen && !excluded.includes(h.name))
+
+/** Un entier saisi dans [min, max], ou undefined si le champ est vide ou invalide. */
+export function levelInput(raw: string, min: number, max: number): number | undefined {
+  if (raw.trim() === "") return undefined
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= min && n <= max ? n : undefined
+}
+
+function sideRequest(request: Rec, runs: number, patch: Rec): Rec {
+  const next: Rec = { ...request, runs, rally: true, attacker: { ...obj(request.attacker), ...patch } }
+  delete next.report
+  delete next.include
+  return next
+}
+
+/** La requête avec d'autres héros pour le leader (le reste inchangé). */
+export const withHeroes = (request: Rec, heroes: Rec[], runs: number): Rec => sideRequest(request, runs, { heroes })
+
+/** La requête avec d'autres joiners (le reste inchangé). */
+export const withJoiners = (request: Rec, joiners: { hero: string; level: number }[], runs: number): Rec =>
+  sideRequest(request, runs, { joiners })
+
+/** Les héros candidats pour la place d'un héros du leader : même type de troupe, autre nom. */
+export function heroCandidates(
+  catalog: SimCatalog,
+  slot: Rec,
+  taken: readonly string[],
+  pool: readonly CatalogHero[] = catalog.heroes
+): CatalogHero[] {
+  const current = catalog.heroes.find((h) => h.name === heroName(slot))
+  if (!current) return []
+  return pool.filter(
+    (h) => h.troop === current.troop && h.name !== current.name && !taken.includes(h.name) && h.rarity !== "rare"
+  )
+}
+
+/** Les héros dont la compétence de joiner est modélisée par le simulateur. */
+export const joinerCandidates = (catalog: SimCatalog, pool: readonly CatalogHero[] = catalog.heroes): CatalogHero[] =>
+  pool.filter((h) => h.joinerSkill !== null)

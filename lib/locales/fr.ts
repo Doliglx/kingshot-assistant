@@ -31,6 +31,7 @@ export const fr: AppText = {
       rally: { name: "Rally Timer", desc: "Faire atterrir les rallies ensemble" },
       clicker: { name: "Auto Clicker", desc: "Automatiser les appuis répétitifs" },
       textart: { name: "Text Art", desc: "Dessins et modèles de message" },
+      battle: { name: "Simulateur de combat", desc: "Rejouer un rapport et optimiser ses troupes" },
     },
   },
   settings: {

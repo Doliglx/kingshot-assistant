@@ -112,20 +112,40 @@ function toApiError(status: number, h: Headers, body: unknown): ApiError {
  * GET on the API. On the phone the request goes through the native HTTP layer (no
  * browser CORS rules); in a browser it uses fetch. Throws ApiError.
  */
-export async function apiGet(path: string, token: string): Promise<unknown> {
+export function apiGet(path: string, token: string): Promise<unknown> {
+  return apiCall("GET", path, token)
+}
+
+/** POST with a JSON body (Battle Simulator). Same rules and errors as apiGet. */
+export function apiPost(path: string, token: string, body: unknown): Promise<unknown> {
+  return apiCall("POST", path, token, body)
+}
+
+async function apiCall(method: "GET" | "POST", path: string, token: string, payload?: unknown): Promise<unknown> {
   const url = `${API_BASE}${path}`
-  const headers = { Accept: "application/json", Authorization: `Bearer ${token}` }
+  const headers: Record<string, string> = { Accept: "application/json", Authorization: `Bearer ${token}` }
+  if (method === "POST") headers["Content-Type"] = "application/json"
   let status: number
   let body: unknown
   let rh: Headers
   try {
     if (Capacitor.isNativePlatform()) {
-      const r = await CapacitorHttp.get({ url, headers, responseType: "json" })
+      const r =
+        method === "POST"
+          ? await CapacitorHttp.post({ url, headers, data: payload, responseType: "json" })
+          : await CapacitorHttp.get({ url, headers, responseType: "json" })
       status = r.status
       body = r.data
       rh = lowerHeaders(r.headers)
     } else {
-      const r = await fetch(url, { headers, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" })
+      const r = await fetch(url, {
+        method,
+        headers,
+        body: method === "POST" ? JSON.stringify(payload) : undefined,
+        cache: "no-store",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      })
       status = r.status
       rh = lowerHeaders(r.headers)
       body = status === 204 ? null : await r.json().catch(() => null)

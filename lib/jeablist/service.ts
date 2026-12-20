@@ -1,7 +1,7 @@
 // Les données du royaume (accueil, calendrier) et la date du prochain transfert.
 // Chaque lecture passe par le cache : voir cache.ts pour les règles d'appel.
 
-import { apiGet } from "./api"
+import { apiGet, apiPost } from "./api"
 import {
   parseAllianceCities,
   parseCalendar,
@@ -55,6 +55,14 @@ export const fetchPlayerProfile = (id: string, token: string): Promise<PlayerPro
 /** Premium : les villes déjà vues de l'alliance (le site ne garde que ce qu'il a vu). */
 export const fetchAllianceCities = (kid: number, aid: number, token: string): Promise<CityPosition[]> =>
   apiGet(`/kingdoms/${kid}/map?alliance_id=${aid}&kinds=city&limit=5000`, token).then(parseAllianceCities)
+
+/** Premium : simule un rapport partagé dans le chat, avec sa requête éditable. */
+export const simulateReport = (mailId: string, token: string): Promise<unknown> =>
+  apiPost("/battle-sim/simulate", token, { report: mailId, runs: 100, include: ["request"] })
+
+/** Premium : simule une requête complète (armées données en clair). */
+export const fetchSimCatalog = (token: string): Promise<unknown> => apiGet("/battle-sim/catalog", token)
+export const simulateBattle = (body: unknown, token: string): Promise<unknown> => apiPost("/battle-sim/simulate", token, body)
 
 export const loadKingdomResource = <T>(key: string, ttl: number, fetcher: () => Promise<T>, force = false): Promise<Loaded<T>> =>
   loadResource(key, ttl, fetcher, force)

@@ -1,0 +1,188 @@
+// Textes du module « Simulateur de combat », dans les deux langues de l'application.
+// Une clé absente dans une langue est une erreur de compilation.
+
+import type { Lang } from "@/lib/messages"
+import type { Side, TroopType } from "@/lib/battle-logic"
+
+export interface BattleText {
+  reportTitle: string
+  intro: string
+  mailLabel: string
+  mailHint: string
+  simulate: string
+  simulating: string
+  invalidMail: string
+  needToken: string
+  notFound: string
+  noArmy: string
+  side: Record<Side, string>
+  troop: Record<TroopType, string>
+  realFight: string
+  simFight: (runs: number) => string
+  winChance: string
+  lossesDealt: string
+  lossesTaken: string
+  composition: string
+  manualTitle: string
+  manualHint: string
+  sum: (n: number) => string
+  simulateMix: string
+  optTitle: string
+  optIntro: (n: number) => string
+  optStart: string
+  optStop: string
+  optStopped: string
+  optPhase: Record<1 | 2 | 3, string>
+  optProgress: (done: number, total: number) => string
+  optBest: string
+  optVsReal: (gain: string) => string
+  optSame: string
+  optApply: string
+  optConfirmed: string
+  rallyTitle: string
+  rallyIntro: (counted: number) => string
+  rallyStart: string
+  rallyPhase: { heroes: string; solo: string; team: string; confirm: string }
+  rallyHeroes: string
+  rallyJoiners: (counted: number) => string
+  rallyNow: string
+  rallyBest: string
+  rallyVsReal: (gain: string) => string
+  rallySame: string
+  rallyFree: (n: number) => string
+  rallyGen: string
+  rallyGenOption: (g: number) => string
+  rallyStar: string
+  rallyWidget: string
+  rallyJoinerLv: string
+  rallySame2: string
+  rallyLevelsBad: (maxStar: number, maxWidget: number) => string
+  rallyOwned: string
+  rallyCaveat: string
+  caveat: string
+}
+
+export const BATTLE_TEXT: Record<Lang, BattleText> = {
+  en: {
+    reportTitle: "Battle report",
+    intro: "Enter the mail ID of a battle report shared in chat. The fight is replayed by the jeablist simulator.",
+    mailLabel: "Report mail ID",
+    mailHint: "Mail ID, digits only",
+    simulate: "Simulate",
+    simulating: "Simulating…",
+    invalidMail: "A mail ID only contains digits.",
+    needToken: "Add your jeablist token in Settings to use the simulator.",
+    notFound: "Report not found. Only a report shared in chat can be read.",
+    noArmy: "The simulator did not return the attacker's army for this report.",
+    side: { attacker: "Attacker", defender: "Defender", draw: "Draw" },
+    troop: { infantry: "Infantry", cavalry: "Cavalry", archer: "Archers" },
+    realFight: "Real fight",
+    simFight: (runs) => `Simulation (${runs} fights)`,
+    winChance: "Attacker wins",
+    lossesDealt: "Losses dealt (avg.)",
+    lossesTaken: "Losses taken (avg.)",
+    composition: "Attacker's troops",
+    manualTitle: "Try a troop mix",
+    manualHint: "Same total, same heroes. Inside each type, the report's tiers and TG are kept.",
+    sum: (n) => `Total: ${n} %`,
+    simulateMix: "Simulate this mix",
+    optTitle: "Best troop mix",
+    optIntro: (n) =>
+      `Tests about ${n} mixes, then checks the best ones over 1,000 fights. It takes about 2 minutes, and each simulation counts in your daily request budget.`,
+    optStart: "Find the best mix",
+    optStop: "Stop",
+    optStopped: "Search stopped.",
+    optPhase: { 1: "Grid at 10 %", 2: "Refining at 5 %", 3: "Check over 1,000 fights" },
+    optProgress: (done, total) => `${done} / ${total}`,
+    optBest: "Best mix found",
+    optVsReal: (gain) => `${gain} losses dealt compared with the real mix (1,000 fights each).`,
+    optSame: "The real mix is already the best one tested.",
+    optApply: "Use this mix",
+    optConfirmed: "Checked over 1,000 fights",
+    rallyTitle: "Rally: leader heroes and joiners",
+    rallyIntro: (n) =>
+      `Tries each hero in the leader's three slots, then looks for the best ${n} joiners (the game counts ${n}). About 100 simulations, roughly 2 minutes, all counted in your daily request quota.`,
+    rallyStart: "Find the best heroes and joiners",
+    rallyPhase: { heroes: "Leader heroes", solo: "Joiners one by one", team: "Joiner team", confirm: "Check over 1,000 fights" },
+    rallyHeroes: "Leader heroes",
+    rallyJoiners: (n) => `Joiners (${n} counted)`,
+    rallyNow: "In the report",
+    rallyBest: "Best found",
+    rallyVsReal: (gain) => `${gain} enemy losses compared with the report's heroes and joiners (1,000 fights each).`,
+    rallySame: "The report's heroes and joiners are already the best tested.",
+    rallyGen: "Hero generations unlocked",
+    rallyGenOption: (g) => `Up to gen ${g}`,
+    rallyStar: "Stars",
+    rallyWidget: "Widget",
+    rallyJoinerLv: "Joiner skill",
+    rallySame2: "For replacement heroes. Stars and widget left empty = same as the replaced hero.",
+    rallyLevelsBad: (s, w) => `Stars 1 to ${s}, widget 0 to ${w}, joiner skill 1 to 5. Leave stars and widget empty to keep the replaced hero's level.`,
+    rallyOwned: "Heroes available (tap to remove one nobody in the rally has):",
+    rallyFree: (n) => `${n === 1 ? "1 slot" : `${n} slots`}: no tested joiner adds anything more in the simulator (for example a duplicate that does not stack).`,
+    rallyCaveat:
+      "A replacement hero keeps the gear of the hero it replaces, with the stars and widget level chosen above (or the replaced hero's). Joiner skills use the level chosen above. Check that these heroes are really available.",
+    caveat:
+      "Indicative results: the site's model estimates stats above TG 5 and runs high on rally losses. The joiners' troops are assumed available.",
+  },
+  fr: {
+    reportTitle: "Rapport de combat",
+    intro: "Entre l'ID de mail d'un rapport de combat partagé dans le chat. Le combat est rejoué par le simulateur jeablist.",
+    mailLabel: "ID de mail du rapport",
+    mailHint: "ID de mail, chiffres seulement",
+    simulate: "Simuler",
+    simulating: "Simulation…",
+    invalidMail: "Un ID de mail ne contient que des chiffres.",
+    needToken: "Ajoute ton jeton jeablist dans les réglages pour utiliser le simulateur.",
+    notFound: "Rapport introuvable. Seul un rapport partagé dans le chat peut être lu.",
+    noArmy: "Le simulateur n'a pas renvoyé l'armée de l'attaquant pour ce rapport.",
+    side: { attacker: "Attaquant", defender: "Défenseur", draw: "Égalité" },
+    troop: { infantry: "Infanterie", cavalry: "Cavalerie", archer: "Archers" },
+    realFight: "Combat réel",
+    simFight: (runs) => `Simulation (${runs} combats)`,
+    winChance: "Victoire de l'attaquant",
+    lossesDealt: "Pertes infligées (moy.)",
+    lossesTaken: "Pertes subies (moy.)",
+    composition: "Troupes de l'attaquant",
+    manualTitle: "Tester une répartition",
+    manualHint: "Même total, mêmes héros. Dans chaque type, les tiers et TG du rapport sont gardés.",
+    sum: (n) => `Total : ${n} %`,
+    simulateMix: "Simuler cette répartition",
+    optTitle: "Meilleure répartition",
+    optIntro: (n) =>
+      `Teste environ ${n} répartitions, puis vérifie les meilleures sur 1 000 combats. Compte environ 2 minutes ; chaque simulation compte dans ton quota quotidien de requêtes.`,
+    optStart: "Chercher la meilleure répartition",
+    optStop: "Arrêter",
+    optStopped: "Recherche arrêtée.",
+    optPhase: { 1: "Grille à 10 %", 2: "Affinage à 5 %", 3: "Vérification sur 1 000 combats" },
+    optProgress: (done, total) => `${done} / ${total}`,
+    optBest: "Meilleure répartition trouvée",
+    optVsReal: (gain) => `${gain} de pertes infligées par rapport à la répartition réelle (1 000 combats chacune).`,
+    optSame: "La répartition réelle est déjà la meilleure testée.",
+    optApply: "Utiliser cette répartition",
+    optConfirmed: "Vérifié sur 1 000 combats",
+    rallyTitle: "Ralliement : héros du leader et joiners",
+    rallyIntro: (n) =>
+      `Teste chaque héros aux trois places du leader, puis cherche les ${n} meilleurs joiners (le jeu en compte ${n}). Environ 100 simulations, compte environ 2 minutes ; chacune compte dans ton quota quotidien de requêtes.`,
+    rallyStart: "Chercher les meilleurs héros et joiners",
+    rallyPhase: { heroes: "Héros du leader", solo: "Joiners un par un", team: "Équipe de joiners", confirm: "Vérification sur 1 000 combats" },
+    rallyHeroes: "Héros du leader",
+    rallyJoiners: (n) => `Joiners (${n} comptés)`,
+    rallyNow: "Dans le rapport",
+    rallyBest: "Meilleur trouvé",
+    rallyVsReal: (gain) => `${gain} de pertes infligées par rapport aux héros et joiners du rapport (1 000 combats chacun).`,
+    rallySame: "Les héros et joiners du rapport sont déjà les meilleurs testés.",
+    rallyGen: "Générations de héros débloquées",
+    rallyGenOption: (g) => `Jusqu'à la gén. ${g}`,
+    rallyStar: "Étoiles",
+    rallyWidget: "Arme",
+    rallyJoinerLv: "Comp. joiner",
+    rallySame2: "Pour les héros remplaçants. Étoiles et arme vides = comme le héros remplacé.",
+    rallyLevelsBad: (s, w) => `Étoiles de 1 à ${s}, arme de 0 à ${w}, compétence de joiner de 1 à 5. Laisse étoiles et arme vides pour garder le niveau du héros remplacé.`,
+    rallyOwned: "Héros disponibles (touche pour retirer un héros que personne du rally n'a) :",
+    rallyFree: (n) => `${n === 1 ? "1 place" : `${n} places`} : aucun joiner testé n'apporte plus dans le simulateur (par exemple un double qui ne se cumule pas).`,
+    rallyCaveat:
+      "Un héros remplaçant garde l'équipement du héros qu'il remplace, avec les étoiles et le niveau d'arme choisis plus haut (ou ceux du héros remplacé). Les compétences de joiner utilisent le niveau choisi plus haut. Vérifie que ces héros sont bien disponibles.",
+    caveat:
+      "Résultats indicatifs : le modèle du site estime les stats au-delà de TG 5 et surestime les pertes des rallies. Les troupes des joueurs du rally sont supposées disponibles.",
+  },
+}

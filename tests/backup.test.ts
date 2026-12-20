@@ -14,7 +14,7 @@ import { EXAMPLE_ART } from "../lib/text-art"
 
 const sample = (): BackupData => ({
   settings: { lang: "fr", hue: 345 },
-  order: ["textart", "rss", "fraki", "ratio", "buff", "gather", "rally", "clicker"],
+  order: ["textart", "rss", "fraki", "ratio", "buff", "gather", "rally", "clicker", "battle"],
   textArt: {
     folders: [{ id: "f1", name: "Pixel Art" }],
     items: [{ id: "a1", name: "Hero", folderId: "f1", text: EXAMPLE_ART, updatedAt: 5 }],
@@ -126,7 +126,7 @@ describe("backup: hostile content is cleaned", () => {
     assert.equal(d.textArtWidth, 30)
     assert.equal(d.gatherSpeed, 0)
     assert.equal(d.order?.[0], "rss")
-    assert.equal(d.order?.length, 8)
+    assert.equal(d.order?.length, 9)
     assert.equal(d.rally?.target.length, 80)
     assert.equal(d.rally?.lang, "en")
     assert.equal(d.rally?.tab, "utc")

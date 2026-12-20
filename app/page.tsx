@@ -8,6 +8,7 @@ import { Capacitor } from "@capacitor/core"
 import { App as CapacitorApp } from "@capacitor/app"
 import {
   ArrowLeft,
+  Dices,
   Crosshair,
   MessageSquareText,
   MousePointerClick,
@@ -34,6 +35,7 @@ import { GatherTimeCalculator } from "@/components/gather-time-calculator"
 import { RallyTiming } from "@/components/rally-timing"
 import { AutoClicker } from "@/components/auto-clicker"
 import { TextArtModule } from "@/components/text-art"
+import { BattleSimModule } from "@/components/battle-sim"
 import type { TileDef } from "@/components/module-grid"
 import { DevBadge, NewBadge } from "@/components/badges"
 import { handleBack } from "@/lib/back-stack"
@@ -54,6 +56,7 @@ const MODULES: {
   { id: "rally", icon: Crosshair, badge: "dev", Component: RallyTiming },
   { id: "clicker", icon: MousePointerClick, badge: "dev", Component: AutoClicker },
   { id: "textart", icon: MessageSquareText, badge: "new", Component: TextArtModule },
+  { id: "battle", icon: Dices, badge: "new", Component: BattleSimModule },
 ]
 
 const Badge = ({ kind, className }: { kind?: "dev" | "new"; className?: string }) =>

@@ -6,7 +6,7 @@ const DEFAULT = [...MODULE_IDS]
 
 describe("module order", () => {
   it("starts with the order chosen for everyone", () => {
-    assert.deepEqual(DEFAULT, ["clicker", "textart", "rally", "ratio", "fraki", "gather", "buff", "rss"])
+    assert.deepEqual(DEFAULT, ["clicker", "textart", "rally", "ratio", "fraki", "gather", "buff", "rss", "battle"])
   })
 
   it("falls back to the default order", () => {

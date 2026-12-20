@@ -37,6 +37,7 @@ export interface AppText {
       rally: ModuleLabel
       clicker: ModuleLabel
       textart: ModuleLabel
+      battle: ModuleLabel
     }
   }
   settings: {

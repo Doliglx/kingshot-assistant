@@ -1,0 +1,710 @@
+"use client"
+
+// Module « Simulateur de combat » : rejoue un rapport partagé dans le chat avec le simulateur
+// jeablist (Premium), teste une répartition de troupes, et cherche la meilleure.
+
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { useSettings } from "@/components/app-settings"
+import { fmt } from "@/components/screens/parts"
+import { useToken } from "@/lib/jeablist/hooks"
+import { loadResource } from "@/lib/jeablist/cache"
+import { ApiError, type ApiErrorKind } from "@/lib/jeablist/api"
+import { fetchSimCatalog, simulateBattle, simulateReport } from "@/lib/jeablist/service"
+import {
+  TROOP_TYPES,
+  applyMix,
+  better,
+  cleanMailId,
+  extractRequest,
+  gridMixes,
+  availableHeroes,
+  heroCandidates,
+  levelInput,
+  reportGeneration,
+  heroName,
+  isRally,
+  joinerCandidates,
+  joinersOf,
+  leaderHeroes,
+  parseCatalog,
+  swapHero,
+  withHeroes,
+  withJoiners,
+  mixFromPercents,
+  mixOf,
+  nearMixes,
+  parseSimResult,
+  sameMix,
+  totalOf,
+  typeTotals,
+  typesIn,
+  type Mix,
+  type SimResult,
+  type SimCatalog,
+  type TroopType,
+} from "@/lib/battle-logic"
+import { SCREEN_TEXT } from "@/lib/locales/screens"
+import { BATTLE_TEXT } from "@/lib/locales/battle"
+
+const DAY = 24 * 60 * 60 * 1000
+const WEEK = 7 * DAY
+/** Joiners gardés après le test un par un, pour composer l'équipe. */
+const JOINER_SHORTLIST = 8
+/** Espacement des simulations : 60 / min jusqu'à 100 combats, 12 / min au-delà (limites de l'API). */
+const PACE_MS = 1100
+const DEEP_PACE_MS = 5500
+const QUICK_RUNS = 100
+const DEEP_RUNS = 1000
+
+interface Base {
+  mailId: string
+  request: Record<string, unknown>
+  result: SimResult
+  totals: Mix
+}
+
+interface Tried {
+  mix: Mix
+  result: SimResult
+}
+
+type Joiner = { hero: string; level: number }
+
+interface RallyOptimum {
+  heroes: string[]
+  joiners: Joiner[]
+  best: SimResult
+  real: SimResult
+  realHeroes: string[]
+  realJoiners: Joiner[]
+  counted: number
+}
+
+interface Optimum {
+  best: Tried
+  real: SimResult
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const pct = (x: number) => Math.round(x * 100)
+const kindOf = (e: unknown): ApiErrorKind => (e instanceof ApiError ? e.kind : "network")
+
+export function BattleSimModule() {
+  const { lang, locale } = useSettings()
+  const token = useToken()
+  const T = BATTLE_TEXT[lang]
+  const E = SCREEN_TEXT[lang].home.errors
+
+  const [mailInput, setMailInput] = useState("")
+  const [inputError, setInputError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [reportError, setReportError] = useState<string | null>(null)
+  const [base, setBase] = useState<Base | null>(null)
+
+  const [percents, setPercents] = useState<Record<TroopType, string>>({ infantry: "", cavalry: "", archer: "" })
+  const [manual, setManual] = useState<Tried | null>(null)
+  const [manualBusy, setManualBusy] = useState(false)
+  const [manualError, setManualError] = useState<string | null>(null)
+
+  const [optRunning, setOptRunning] = useState(false)
+  const [optPhase, setOptPhase] = useState<1 | 2 | 3>(1)
+  const [optDone, setOptDone] = useState(0)
+  const [optTotal, setOptTotal] = useState(0)
+  const [optResult, setOptResult] = useState<Optimum | null>(null)
+  const [optMessage, setOptMessage] = useState<string | null>(null)
+  const stopRef = useRef(false)
+
+  const [rallyRunning, setRallyRunning] = useState(false)
+  const [rallyPhase, setRallyPhase] = useState<"heroes" | "solo" | "team" | "confirm">("heroes")
+  const [rallyDone, setRallyDone] = useState(0)
+  const [rallyTotal, setRallyTotal] = useState(0)
+  const [rallyResult, setRallyResult] = useState<RallyOptimum | null>(null)
+  const [rallyMessage, setRallyMessage] = useState<string | null>(null)
+  const searching = optRunning || rallyRunning
+  const [catalog, setCatalog] = useState<SimCatalog | null>(null)
+  const [catalogError, setCatalogError] = useState<string | null>(null)
+  const [genInput, setGenInput] = useState<number | null>(null)
+  const [excluded, setExcluded] = useState<string[]>([])
+  const [starIn, setStarIn] = useState("")
+  const [widgetIn, setWidgetIn] = useState("")
+  const [joinerLvIn, setJoinerLvIn] = useState("5")
+  const rally = base !== null && isRally(base.request)
+
+  // Le catalogue (héros, générations, limites) est lu une fois par semaine, à l'ouverture d'un rapport de ralliement.
+  useEffect(() => {
+    if (!rally || !token || catalog) return
+    let live = true
+    void loadResource("sim-catalog", WEEK, async () => parseCatalog(await fetchSimCatalog(token))).then((loaded) => {
+      if (!live) return
+      if (loaded.value) setCatalog(loaded.value)
+      else setCatalogError(errorText(loaded.error ?? "http"))
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rally, token, catalog])
+
+  const maxGen = catalog ? Math.max(1, ...catalog.heroes.map((h) => h.generation)) : 1
+  const gen = genInput ?? (catalog && base ? reportGeneration(base.request, catalog) : maxGen)
+  const starLv = catalog ? levelInput(starIn, 1, catalog.maxStar) : undefined
+  const widgetLv = catalog ? levelInput(widgetIn, 0, catalog.maxWidget) : undefined
+  const joinerLv = levelInput(joinerLvIn, 1, 5)
+  const levelsOk =
+    joinerLv !== undefined && (starIn.trim() === "" || starLv !== undefined) && (widgetIn.trim() === "" || widgetLv !== undefined)
+
+  // Quitter le module arrête une recherche en cours.
+  useEffect(
+    () => () => {
+      stopRef.current = true
+    },
+    []
+  )
+
+  const errorText = (kind: ApiErrorKind): string => (kind === "not_found" ? T.notFound : E[kind])
+
+  const setMixInputs = (m: Mix) =>
+    setPercents({ infantry: String(pct(m.infantry)), cavalry: String(pct(m.cavalry)), archer: String(pct(m.archer)) })
+
+  /** Une simulation ; sur 429 ou 503, attend le délai demandé puis recommence. */
+  const simulate = async (body: unknown, tk: string): Promise<SimResult> => {
+    for (;;) {
+      try {
+        return parseSimResult(await simulateBattle(body, tk))
+      } catch (e) {
+        if (e instanceof ApiError && (e.kind === "rate_limited" || e.kind === "busy") && !stopRef.current) {
+          await sleep((e.retryAfterSec ?? 30) * 1000 + 500)
+          continue
+        }
+        throw e
+      }
+    }
+  }
+
+  const loadReport = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!token || busy || searching) return
+    const id = cleanMailId(mailInput)
+    if (id === null) {
+      setInputError(T.invalidMail)
+      return
+    }
+    setInputError(null)
+    setReportError(null)
+    setBusy(true)
+    const loaded = await loadResource(`sim-report:${id}`, DAY, async () => {
+      const raw = await simulateReport(id, token)
+      const request = extractRequest(raw)
+      if (!request) throw new ApiError("http", 200)
+      return { result: parseSimResult(raw), request }
+    })
+    setBusy(false)
+    if (!loaded.value) {
+      setReportError(loaded.error === "http" ? T.noArmy : errorText(loaded.error ?? "http"))
+      return
+    }
+    const totals = typeTotals(loaded.value.request)
+    setBase({ mailId: id, request: loaded.value.request, result: loaded.value.result, totals })
+    setMixInputs(mixOf(totals))
+    setManual(null)
+    setManualError(null)
+    setOptResult(null)
+    setOptMessage(null)
+    setRallyResult(null)
+    setRallyMessage(null)
+    setGenInput(null)
+  }
+
+  const typedMix = mixFromPercents({
+    infantry: Number(percents.infantry || 0),
+    cavalry: Number(percents.cavalry || 0),
+    archer: Number(percents.archer || 0),
+  })
+  const typedSum = TROOP_TYPES.reduce((s, k) => s + Number(percents[k] || 0), 0)
+  // Un type absent du rapport ne peut pas être créé.
+  const typedOk = !!typedMix && !!base && TROOP_TYPES.every((k) => typedMix[k] === 0 || base.totals[k] > 0)
+
+  const runManual = async () => {
+    if (!token || !base || !typedMix || manualBusy || searching) return
+    setManualBusy(true)
+    setManualError(null)
+    try {
+      const result = await simulate(applyMix(base.request, typedMix, QUICK_RUNS), token)
+      setManual({ mix: typedMix, result })
+    } catch (e) {
+      setManualError(errorText(kindOf(e)))
+    }
+    setManualBusy(false)
+  }
+
+  const runOptimum = async () => {
+    if (!token || !base || searching) return
+    const types = typesIn(base.totals)
+    stopRef.current = false
+    setOptRunning(true)
+    setOptResult(null)
+    setOptMessage(null)
+    const tried: Tried[] = []
+    let done = 0
+    const pass = async (mixes: Mix[], runs: number, pace: number): Promise<Tried[] | null> => {
+      const out: Tried[] = []
+      for (const mix of mixes) {
+        if (stopRef.current) return null
+        out.push({ mix, result: await simulate(applyMix(base.request, mix, runs), token) })
+        done += 1
+        setOptDone(done)
+        await sleep(pace)
+      }
+      return out
+    }
+    try {
+      // 1. Grille à 10 %.
+      const grid = gridMixes(0.1, types)
+      setOptPhase(1)
+      setOptDone(0)
+      setOptTotal(grid.length + 4)
+      const p1 = await pass(grid, QUICK_RUNS, PACE_MS)
+      if (!p1) throw new Error("stopped")
+      tried.push(...p1)
+      // 2. Affinage à 5 % autour du meilleur point.
+      const top = tried.reduce<Tried | null>((b, t) => (better(t.result, b?.result ?? null) ? t : b), null)
+      const near = top ? nearMixes(top.mix, 0.05, 0.1, types).filter((m) => !tried.some((t) => sameMix(t.mix, m))) : []
+      setOptPhase(2)
+      setOptTotal(grid.length + near.length + 4)
+      const p2 = await pass(near, QUICK_RUNS, PACE_MS)
+      if (!p2) throw new Error("stopped")
+      tried.push(...p2)
+      // 3. Les trois meilleures et la répartition réelle, sur 1 000 combats.
+      const ranked = [...tried].sort((a, b) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0))
+      const finalists = ranked.slice(0, 3).map((t) => t.mix)
+      const realMix = mixOf(base.totals)
+      setOptPhase(3)
+      setOptTotal(done + finalists.length + 1)
+      const p3 = await pass([realMix, ...finalists], DEEP_RUNS, DEEP_PACE_MS)
+      if (!p3) throw new Error("stopped")
+      const [real, ...checked] = p3
+      const best = checked.reduce<Tried>((b, t) => (better(t.result, b.result) ? t : b), checked[0])
+      setOptResult({ best: better(best.result, real.result) ? best : real, real: real.result })
+    } catch (e) {
+      setOptMessage(e instanceof Error && e.message === "stopped" ? T.optStopped : errorText(kindOf(e)))
+    }
+    setOptRunning(false)
+  }
+
+
+  const runRally = async () => {
+    if (!token || !base || !catalog || searching || !levelsOk || joinerLv === undefined) return
+    stopRef.current = false
+    setRallyRunning(true)
+    setRallyResult(null)
+    setRallyMessage(null)
+    let done = 0
+    const step = async (body: unknown, pace: number): Promise<SimResult> => {
+      if (stopRef.current) throw new Error("stopped")
+      const r = await simulate(body, token)
+      done += 1
+      setRallyDone(done)
+      await sleep(pace)
+      return r
+    }
+    try {
+      const req = base.request
+      const realHeroes = leaderHeroes(req)
+      const realJoiners = joinersOf(req)
+      // Seuls les héros des générations débloquées et non exclus par le joueur sont essayés.
+      const usable = availableHeroes(catalog, gen, excluded)
+      const pool = joinerCandidates(catalog, usable)
+      const levels = { star: starLv, widget: widgetLv }
+      const counted = catalog.joinersCounted
+      const shortSize = Math.min(JOINER_SHORTLIST, pool.length)
+      setRallyDone(0)
+      setRallyTotal(
+        1 + realHeroes.reduce((n, h) => n + heroCandidates(catalog, h, [], usable).length, 0) + pool.length + 1 + shortSize * counted + 2
+      )
+
+      // 1. Héros du leader : chaque place à son tour, les autres fixées.
+      setRallyPhase("heroes")
+      let heroes = realHeroes
+      let bestRes = await step(withHeroes(req, heroes, QUICK_RUNS), PACE_MS)
+      for (let i = 0; i < heroes.length; i++) {
+        const taken = heroes.map(heroName)
+        for (const cand of heroCandidates(catalog, heroes[i], taken, usable)) {
+          const trial = heroes.map((h, j) => (j === i ? swapHero(h, cand, levels) : h))
+          const r = await step(withHeroes(req, trial, QUICK_RUNS), PACE_MS)
+          if (better(r, bestRes)) {
+            bestRes = r
+            heroes = trial
+          }
+        }
+      }
+      const reqHeroes = withHeroes(req, heroes, QUICK_RUNS)
+
+      // 2. Chaque joiner seul, pour garder les plus utiles.
+      setRallyPhase("solo")
+      const solo: { hero: string; result: SimResult }[] = []
+      for (const cand of pool) {
+        solo.push({ hero: cand.name, result: await step(withJoiners(reqHeroes, [{ hero: cand.name, level: joinerLv }], QUICK_RUNS), PACE_MS) })
+      }
+      solo.sort((a, b) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0))
+      const shortlist = solo.slice(0, JOINER_SHORTLIST).map((x) => x.hero)
+
+      // 3. Équipe : on ajoute à chaque tour le joiner qui aide le plus (doublons permis).
+      setRallyPhase("team")
+      // Un joiner n'est gardé que s'il améliore le résultat (un double qui ne se cumule pas est écarté).
+      let team: Joiner[] = []
+      let teamRes = await step(withJoiners(reqHeroes, [], QUICK_RUNS), PACE_MS)
+      for (let k = 0; k < counted; k++) {
+        let pick: { team: Joiner[]; result: SimResult } | null = null
+        for (const hero of shortlist) {
+          const trial = [...team, { hero, level: joinerLv }]
+          const r = await step(withJoiners(reqHeroes, trial, QUICK_RUNS), PACE_MS)
+          if (!pick || better(r, pick.result)) pick = { team: trial, result: r }
+        }
+        if (!pick || !better(pick.result, teamRes)) break
+        team = pick.team
+        teamRes = pick.result
+      }
+
+      // 4. Rapport contre meilleur choix, sur 1 000 combats.
+      setRallyPhase("confirm")
+      const real = await step(withJoiners(withHeroes(req, realHeroes, DEEP_RUNS), realJoiners, DEEP_RUNS), DEEP_PACE_MS)
+      const best = await step(withJoiners(withHeroes(req, heroes, DEEP_RUNS), team, DEEP_RUNS), 0)
+      const win = better(best, real)
+      setRallyResult({
+        heroes: (win ? heroes : realHeroes).map(heroName),
+        joiners: win ? team : realJoiners,
+        best: win ? best : real,
+        real,
+        realHeroes: realHeroes.map(heroName),
+        realJoiners,
+        counted,
+      })
+    } catch (e) {
+      setRallyMessage(e instanceof Error && e.message === "stopped" ? T.optStopped : errorText(kindOf(e)))
+    }
+    setRallyRunning(false)
+  }
+
+  const total = base ? totalOf(base.totals) : 0
+  const gridSize = base ? gridMixes(0.1, typesIn(base.totals)).length : 0
+
+  const resultRows = (r: SimResult, title: string): ReactNode => (
+    <div className="space-y-1">
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">{title}</p>
+      <Row label={T.winChance} value={`${fmt(r.win.attacker, locale, 1)} %`} />
+      {r.defenderLost !== null && <Row label={T.lossesDealt} value={fmt(Math.round(r.defenderLost), locale)} />}
+      {r.attackerLost !== null && <Row label={T.lossesTaken} value={fmt(Math.round(r.attackerLost), locale)} />}
+    </div>
+  )
+
+  return (
+    <div className="space-y-4">
+      <Card className="gap-3 border-border/50 bg-card py-4">
+        <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+          <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.reportTitle}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 px-4">
+          <p className="text-sm leading-relaxed text-muted-foreground">{T.intro}</p>
+          <form onSubmit={loadReport} className="flex gap-2">
+            <label htmlFor="battle-mail" className="sr-only">
+              {T.mailLabel}
+            </label>
+            <Input
+              id="battle-mail"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder={T.mailHint}
+              value={mailInput}
+              disabled={!token}
+              onChange={(e) => setMailInput(e.target.value.replace(/\D/g, "").slice(0, 25))}
+              className="h-11 flex-1"
+            />
+            <Button type="submit" disabled={!token || busy || searching || mailInput === ""} className="h-11 shrink-0 px-5">
+              {busy ? T.simulating : T.simulate}
+            </Button>
+          </form>
+          {inputError && <p className="text-sm text-destructive">{inputError}</p>}
+          {reportError && <p className="text-sm text-destructive">{reportError}</p>}
+          {token === null && <p className="text-sm text-muted-foreground">{T.needToken}</p>}
+        </CardContent>
+      </Card>
+
+      {base && (
+        <Card className="gap-3 border-border/50 bg-card py-4">
+          <CardContent className="space-y-4 px-4">
+            {base.result.actual && (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.realFight}</p>
+                {base.result.actual.winner && <Row label="" value={T.side[base.result.actual.winner]} strong />}
+                {base.result.actual.defenderLost !== null && (
+                  <Row label={T.lossesDealt.replace(/ \(.*\)$/, "")} value={fmt(base.result.actual.defenderLost, locale)} />
+                )}
+                {base.result.actual.attackerLost !== null && (
+                  <Row label={T.lossesTaken.replace(/ \(.*\)$/, "")} value={fmt(base.result.actual.attackerLost, locale)} />
+                )}
+              </div>
+            )}
+            {resultRows(base.result, T.simFight(base.result.runs ?? QUICK_RUNS))}
+            <div className="space-y-1 border-t border-border/50 pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.composition}</p>
+              {TROOP_TYPES.map((k) => (
+                <Row
+                  key={k}
+                  label={T.troop[k]}
+                  value={`${fmt(base.totals[k], locale)} · ${total > 0 ? pct(base.totals[k] / total) : 0} %`}
+                />
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {base && (
+        <Card className="gap-3 border-border/50 bg-card py-4">
+          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.manualTitle}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 px-4">
+            <p className="text-sm leading-relaxed text-muted-foreground">{T.manualHint}</p>
+            <div className="grid grid-cols-3 gap-2">
+              {TROOP_TYPES.map((k) => (
+                <label key={k} className="space-y-1">
+                  <span className="block text-xs text-muted-foreground">{T.troop[k]} %</span>
+                  <Input
+                    inputMode="numeric"
+                    value={percents[k]}
+                    disabled={base.totals[k] <= 0}
+                    onChange={(e) => setPercents((p) => ({ ...p, [k]: e.target.value.replace(/\D/g, "").slice(0, 3) }))}
+                    className="h-11"
+                  />
+                </label>
+              ))}
+            </div>
+            <p className={typedSum === 100 ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{T.sum(typedSum)}</p>
+            <Button
+              type="button"
+              onClick={runManual}
+              disabled={!token || !typedOk || manualBusy || searching}
+              className="h-11 w-full"
+            >
+              {manualBusy ? T.simulating : T.simulateMix}
+            </Button>
+            {manualError && <p className="text-sm text-destructive">{manualError}</p>}
+            {manual &&
+              resultRows(
+                manual.result,
+                `${pct(manual.mix.infantry)} / ${pct(manual.mix.cavalry)} / ${pct(manual.mix.archer)} · ${T.simFight(manual.result.runs ?? QUICK_RUNS)}`
+              )}
+          </CardContent>
+        </Card>
+      )}
+
+      {base && (
+        <Card className="gap-3 border-border/50 bg-card py-4">
+          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.optTitle}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 px-4">
+            <p className="text-sm leading-relaxed text-muted-foreground">{T.optIntro(gridSize + 20)}</p>
+            {optRunning ? (
+              <div className="space-y-2">
+                <p className="text-sm">
+                  {T.optPhase[optPhase]} · {T.optProgress(optDone, optTotal)}
+                </p>
+                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-300"
+                    style={{ width: `${optTotal > 0 ? Math.min(100, (optDone / optTotal) * 100) : 0}%` }}
+                  />
+                </div>
+                <Button type="button" variant="outline" onClick={() => (stopRef.current = true)} className="h-11 w-full">
+                  {T.optStop}
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" onClick={runOptimum} disabled={!token || manualBusy || busy || rallyRunning} className="h-11 w-full">
+                {T.optStart}
+              </Button>
+            )}
+            {optMessage && <p className="text-sm text-muted-foreground">{optMessage}</p>}
+            {optResult && (
+              <div className="space-y-3 border-t border-border/50 pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.optBest}</p>
+                <p className="text-2xl font-black tabular-nums">
+                  {pct(optResult.best.mix.infantry)} / {pct(optResult.best.mix.cavalry)} / {pct(optResult.best.mix.archer)}
+                </p>
+                {TROOP_TYPES.map((k) => (
+                  <Row key={k} label={T.troop[k]} value={fmt(Math.round(total * optResult.best.mix[k]), locale)} />
+                ))}
+                {resultRows(optResult.best.result, T.optConfirmed)}
+                <p className="text-sm leading-relaxed">
+                  {sameMix(optResult.best.mix, mixOf(base.totals)) || optResult.best.result === optResult.real
+                    ? T.optSame
+                    : T.optVsReal(gainText(optResult.best.result, optResult.real, locale))}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setMixInputs(optResult.best.mix)}
+                  className="h-11 w-full"
+                >
+                  {T.optApply}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {rally && (
+        <Card className="gap-3 border-border/50 bg-card py-4">
+          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyTitle}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 px-4">
+            <p className="text-sm leading-relaxed text-muted-foreground">{T.rallyIntro(rallyResult?.counted ?? 4)}</p>
+            {catalogError && <p className="text-sm text-muted-foreground">{catalogError}</p>}
+            {catalog && !rallyRunning && (
+              <div className="space-y-3 rounded-lg border border-border/50 p-3">
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">{T.rallyGen}</span>
+                  <select
+                    id="rally-gen"
+                    value={gen}
+                    onChange={(e) => setGenInput(Number(e.target.value))}
+                    className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+                  >
+                    {Array.from({ length: maxGen }, (_, i) => i + 1).map((g) => (
+                      <option key={g} value={g}>
+                        {T.rallyGenOption(g)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ["rally-star", T.rallyStar, starIn, setStarIn, "="],
+                      ["rally-widget", T.rallyWidget, widgetIn, setWidgetIn, "="],
+                      ["rally-joiner-lv", T.rallyJoinerLv, joinerLvIn, setJoinerLvIn, "1–5"],
+                    ] as const
+                  ).map(([id, label, value, set, hint]) => (
+                    <label key={id} className="space-y-1">
+                      <span className="block text-xs text-muted-foreground">{label}</span>
+                      <Input
+                        id={id}
+                        inputMode="numeric"
+                        value={value}
+                        placeholder={hint}
+                        onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                        className="h-10 text-center"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">{T.rallySame2}</p>
+                {!levelsOk && <p className="text-xs text-destructive">{T.rallyLevelsBad(catalog.maxStar, catalog.maxWidget)}</p>}
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">{T.rallyOwned}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {catalog.heroes
+                      .filter((h) => h.generation <= gen && h.rarity !== "rare")
+                      .sort((a, b) => a.generation - b.generation || a.name.localeCompare(b.name))
+                      .map((h) => {
+                        const off = excluded.includes(h.name)
+                        return (
+                          <button
+                            key={h.name}
+                            type="button"
+                            aria-pressed={!off}
+                            onClick={() => setExcluded((x) => (off ? x.filter((n) => n !== h.name) : [...x, h.name]))}
+                            className={
+                              off
+                                ? "rounded-full border border-border/50 px-2.5 py-1 text-xs text-muted-foreground line-through"
+                                : "rounded-full border border-primary/60 bg-primary/10 px-2.5 py-1 text-xs"
+                            }
+                          >
+                            {h.name}
+                          </button>
+                        )
+                      })}
+                  </div>
+                </div>
+              </div>
+            )}
+            {rallyRunning ? (
+              <div className="space-y-2">
+                <p className="text-sm">
+                  {T.rallyPhase[rallyPhase]} · {T.optProgress(rallyDone, rallyTotal)}
+                </p>
+                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-300"
+                    style={{ width: `${rallyTotal > 0 ? Math.min(100, (rallyDone / rallyTotal) * 100) : 0}%` }}
+                  />
+                </div>
+                <Button type="button" variant="outline" onClick={() => (stopRef.current = true)} className="h-11 w-full">
+                  {T.optStop}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                onClick={runRally}
+                disabled={!token || !catalog || !levelsOk || manualBusy || busy || optRunning}
+                className="h-11 w-full"
+              >
+                {T.rallyStart}
+              </Button>
+            )}
+            {rallyMessage && <p className="text-sm text-muted-foreground">{rallyMessage}</p>}
+            {rallyResult && (
+              <div className="space-y-3 border-t border-border/50 pt-3">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyHeroes}</p>
+                  <Row label={T.rallyBest} value={rallyResult.heroes.join(" · ")} />
+                  <Row label={T.rallyNow} value={rallyResult.realHeroes.join(" · ")} />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyJoiners(rallyResult.counted)}</p>
+                  <Row label={T.rallyBest} value={rallyResult.joiners.map((j) => j.hero).join(" · ") || "—"} />
+                  {rallyResult.joiners.length < rallyResult.counted && rallyResult.best !== rallyResult.real && (
+                    <p className="text-xs text-muted-foreground">{T.rallyFree(rallyResult.counted - rallyResult.joiners.length)}</p>
+                  )}
+                  <Row label={T.rallyNow} value={rallyResult.realJoiners.map((j) => j.hero).join(" · ") || "—"} />
+                </div>
+                {resultRows(rallyResult.best, T.optConfirmed)}
+                <p className="text-sm leading-relaxed">
+                  {rallyResult.best === rallyResult.real
+                    ? T.rallySame
+                    : T.rallyVsReal(gainText(rallyResult.best, rallyResult.real, locale))}
+                </p>
+                <p className="text-xs leading-relaxed text-muted-foreground">{T.rallyCaveat}</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {base && <p className="px-1 text-xs leading-relaxed text-muted-foreground">{T.caveat}</p>}
+    </div>
+  )
+}
+
+function gainText(best: SimResult, real: SimResult, locale: string): string {
+  if (best.defenderLost === null || real.defenderLost === null || real.defenderLost <= 0) return "—"
+  const g = ((best.defenderLost - real.defenderLost) / real.defenderLost) * 100
+  return `${g >= 0 ? "+" : ""}${fmt(g, locale, 1)} %`
+}
+
+function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className={strong ? "text-base font-black" : "font-semibold tabular-nums"}>{value}</span>
+    </div>
+  )
+}
