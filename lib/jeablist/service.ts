@@ -2,7 +2,20 @@
 // Chaque lecture passe par le cache : voir cache.ts pour les règles d'appel.
 
 import { apiGet } from "./api"
-import { parseCalendar, parseMysticTop, parseSummary, parseTransfer, type CalendarData, type KingdomSummary, type MysticRow, type TransferGroup } from "./model"
+import {
+  parseAllianceCities,
+  parseCalendar,
+  parseMysticTop,
+  parsePlayerProfile,
+  parseSummary,
+  parseTransfer,
+  type CalendarData,
+  type CityPosition,
+  type KingdomSummary,
+  type MysticRow,
+  type PlayerProfile,
+  type TransferGroup,
+} from "./model"
 import { loadResource, type Loaded } from "./cache"
 import { applyTransfer, recordTransferFailure, shouldFetchTransfer, type TransferStore } from "../transfer-logic"
 
@@ -13,6 +26,9 @@ export const TTL = {
   summary: 6 * HOUR,
   mystic: 12 * HOUR,
   calendar: 6 * HOUR,
+  /** Localiser : le profil et les villes de l'alliance ne bougent pas plus vite qu'une heure. */
+  player: HOUR,
+  cities: HOUR,
 }
 
 /** Délai minimum entre deux actualisations manuelles d'une même ressource. */
@@ -31,6 +47,14 @@ export const fetchMystic = (kid: number, token: string): Promise<MysticRow[]> =>
 
 export const fetchCalendar = (kid: number, token: string): Promise<CalendarData> =>
   apiGet(`/kingdoms/${kid}/calendar`, token).then(parseCalendar)
+
+/** Profil d'un joueur : le royaume et l'alliance servent ensuite à chercher sa ville. */
+export const fetchPlayerProfile = (id: string, token: string): Promise<PlayerProfile> =>
+  apiGet(`/players/${id}`, token).then(parsePlayerProfile)
+
+/** Premium : les villes déjà vues de l'alliance (le site ne garde que ce qu'il a vu). */
+export const fetchAllianceCities = (kid: number, aid: number, token: string): Promise<CityPosition[]> =>
+  apiGet(`/kingdoms/${kid}/map?alliance_id=${aid}&kinds=city&limit=5000`, token).then(parseAllianceCities)
 
 export const loadKingdomResource = <T>(key: string, ttl: number, fetcher: () => Promise<T>, force = false): Promise<Loaded<T>> =>
   loadResource(key, ttl, fetcher, force)

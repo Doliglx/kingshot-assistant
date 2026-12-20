@@ -5,18 +5,19 @@
 
 import { Capacitor } from "@capacitor/core"
 import { Haptics, ImpactStyle } from "@capacitor/haptics"
-import { CalendarDays, House, LayoutGrid, Settings, type LucideIcon } from "lucide-react"
+import { CalendarDays, House, LayoutGrid, MapPin, Settings, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useSettings } from "@/components/app-settings"
 import { SCREEN_TEXT } from "@/lib/locales/screens"
 
-export type Tab = "home" | "calendar" | "modules" | "settings"
-export const TABS: readonly Tab[] = ["home", "calendar", "modules", "settings"]
+export type Tab = "home" | "calendar" | "modules" | "tracker" | "settings"
+export const TABS: readonly Tab[] = ["home", "calendar", "modules", "tracker", "settings"]
 
 const ICONS: Record<Tab, LucideIcon> = {
   home: House,
   calendar: CalendarDays,
   modules: LayoutGrid,
+  tracker: MapPin,
   settings: Settings,
 }
 

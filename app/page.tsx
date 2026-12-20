@@ -1,6 +1,6 @@
 "use client"
 
-// Shell de l'application : barre d'onglets (accueil, calendrier, modules, réglages),
+// Shell de l'application : barre d'onglets (accueil, calendrier, modules, localiser, réglages),
 // et ouverture d'un module par-dessus l'écran courant.
 
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -25,6 +25,7 @@ import { HomeScreen } from "@/components/screens/home-screen"
 import { CalendarScreen } from "@/components/screens/calendar-screen"
 import { ModulesScreen } from "@/components/screens/modules-screen"
 import { SettingsScreen } from "@/components/screens/settings-screen"
+import { TrackerScreen } from "@/components/screens/tracker-screen"
 import { ResourceCalculator } from "@/components/resource-calculator"
 import { Frakinator } from "@/components/frakinator"
 import { RatioCalculator } from "@/components/ratio-calculator"
@@ -143,6 +144,7 @@ export default function KingshotAssistant() {
           {tab === "modules" && (
             <ModulesScreen tiles={tiles} reordering={reordering} onReordering={setReordering} onOpen={open} />
           )}
+          {tab === "tracker" && <TrackerScreen />}
           {tab === "settings" && <SettingsScreen />}
         </div>
       )}

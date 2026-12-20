@@ -6,7 +6,7 @@ import type { ApiErrorKind } from "@/lib/jeablist/api"
 import type { OffsetUnit } from "@/lib/reminder-logic"
 
 export interface ScreenText {
-  nav: { home: string; calendar: string; modules: string; settings: string }
+  nav: { home: string; calendar: string; modules: string; tracker: string; settings: string }
   common: {
     loading: string
     retry: string
@@ -122,7 +122,7 @@ export interface ScreenText {
 }
 
 const EN: ScreenText = {
-  nav: { home: "Home", calendar: "Calendar", modules: "Modules", settings: "Settings" },
+  nav: { home: "Home", calendar: "Calendar", modules: "Modules", tracker: "Tracker", settings: "Settings" },
   common: {
     loading: "Loading…",
     retry: "Retry",
@@ -258,7 +258,7 @@ const EN: ScreenText = {
 }
 
 const FR: ScreenText = {
-  nav: { home: "Accueil", calendar: "Calendrier", modules: "Modules", settings: "Réglages" },
+  nav: { home: "Accueil", calendar: "Calendrier", modules: "Modules", tracker: "Localiser", settings: "Réglages" },
   common: {
     loading: "Chargement…",
     retry: "Réessayer",

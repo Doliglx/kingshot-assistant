@@ -152,6 +152,55 @@ export function parseCalendar(raw: unknown): CalendarData {
   }
 }
 
+/** GET /players/{id} : profil d'un joueur (Governor ID). */
+export interface PlayerProfile {
+  id: string
+  name: string
+  kingdom: number | null
+  alliance: { id: number; abbr: string; name: string } | null
+  power: number | null
+}
+
+export function parsePlayerProfile(raw: unknown): PlayerProfile {
+  const o = obj(raw)
+  const a = obj(o.alliance)
+  const allianceId = num(a.id)
+  return {
+    id: str(o.id) ?? "",
+    name: str(o.name) ?? "",
+    kingdom: num(o.kingdom),
+    alliance:
+      allianceId === null ? null : { id: allianceId, abbr: str(a.abbr) ?? "", name: str(a.name) ?? str(a.abbr) ?? "" },
+    power: num(o.power),
+  }
+}
+
+/** Une ville vue sur la carte, position en tuiles. */
+export interface CityPosition {
+  playerId: string
+  name: string | null
+  x: number
+  y: number
+  /** Dernière observation (ms, UTC), ou null. */
+  seenAt: number | null
+  /** Vrai quand le dernier passage sur la carte ne l'a pas revue. */
+  unconfirmed: boolean
+}
+
+/** GET /kingdoms/{kid}/map?alliance_id=…&kinds=city : les villes déjà vues de l'alliance. */
+export function parseAllianceCities(raw: unknown): CityPosition[] {
+  return arr(obj(raw).entities).flatMap((e): CityPosition[] => {
+    const r = obj(e)
+    const playerId = str(r.player_id)
+    const x = num(r.x)
+    const y = num(r.y)
+    if (r.type !== "city" || !playerId || x === null || y === null) return []
+    const seen = str(r.seen_at)
+    const t = seen ? Date.parse(seen) : Number.NaN
+    return [{ playerId, name: str(r.name), x, y, seenAt: Number.isFinite(t) ? t : null, unconfirmed: r.unconfirmed === true }]
+  })
+}
+
 /** GET /transfers/groups */
 export function parseTransfer(raw: unknown): ParsedTransfer {
   const o = obj(raw)
