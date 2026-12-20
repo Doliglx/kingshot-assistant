@@ -110,7 +110,7 @@ describe("transfer date", () => {
     assert.equal(shouldFetchTransfer(store({ eventDate: utcDay(NOW) }), NOW), false, "today still counts as ahead")
   })
 
-  it("asks again at most every 6 hours once the date has passed", () => {
+  it("asks again at most every 8 hours once the date has passed", () => {
     const passed = store({ eventDate: "2026-12-10", attemptAt: NOW - 60 * 60 * 1000 })
     assert.equal(shouldFetchTransfer(passed, NOW), false)
     assert.equal(shouldFetchTransfer({ ...passed, attemptAt: NOW - TRANSFER_RETRY_MS }, NOW), true)

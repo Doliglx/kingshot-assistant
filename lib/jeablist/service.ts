@@ -77,7 +77,7 @@ let transferJob: Promise<TransferStore | null> | null = null
 
 /**
  * Makes sure the stored transfer date is current. Calls the API only when the
- * stored date has passed, and at most every 6 hours. Never throws.
+ * stored date has passed, and at most every 8 hours. Never throws.
  */
 export function ensureTransfer(token: string): Promise<TransferStore | null> {
   const prev = readTransferStore()

@@ -2,13 +2,13 @@
 //
 // Règles :
 // - la date reçue est gardée tant qu'elle n'est pas passée : aucun appel à l'API ;
-// - une fois passée, l'API est interrogée au plus une fois toutes les 6 h ;
+// - une fois passée, l'API est interrogée au plus une fois toutes les 8 h ;
 // - si l'API ne donne aucune date à venir (ou ne répond pas), la date est « inconnue ».
 // Les dates sont des jours calendaires (AAAA-MM-JJ), comparés en UTC.
 
 import type { ParsedTransfer, TransferGroup } from "./jeablist/model"
 
-export const TRANSFER_RETRY_MS = 6 * 60 * 60 * 1000
+export const TRANSFER_RETRY_MS = 8 * 60 * 60 * 1000
 
 /** "announced": publiée par le jeu. "predicted": estimée. null: on ne sait pas. */
 export type Certainty = "announced" | "predicted" | null
