@@ -165,7 +165,7 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (tab: Tab) => void 
   const weekView = (w: WeekBucket, current: boolean) => {
     const total = w.days.reduce((n, d) => n + d.activities.length, 0)
     return (
-      <section key={w.start} className="space-y-3 rounded-2xl border border-border/50 bg-card p-4">
+      <section key={w.start} className="tile-breathe relative space-y-3 rounded-2xl border border-border/50 bg-card p-4">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
             {current ? T.thisWeek : T.weekOf(dayText(w.start))}
@@ -239,7 +239,7 @@ export function CalendarScreen({ onNavigate }: { onNavigate: (tab: Tab) => void 
           <ChevronDown className={cn("h-4 w-4 transition-transform duration-300", later && "rotate-180")} aria-hidden />
         </button>
         {later && weeks.slice(1).map((w) => weekView(w, false))}
-        <Panel title={T.scheduled} icon={BellRing} note={native ? null : T.nativeOnly}>
+        <Panel title={T.scheduled} icon={BellRing} breathe note={native ? null : T.nativeOnly}>
           {future.length === 0 ? (
             <p className="text-sm text-muted-foreground">{T.noReminder}</p>
           ) : (

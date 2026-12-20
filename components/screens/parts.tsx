@@ -10,22 +10,24 @@ import type { ApiErrorKind } from "@/lib/jeablist/api"
 /** Le message de chaque sorte d'erreur de l'API, dans la langue de l'application. */
 export type ErrorTexts = Record<ApiErrorKind, string>
 
-/** Carte d'un écran : titre avec une action facultative, contenu, et une note facultative en bas. */
+/** Carte d'un écran : titre avec une action facultative, contenu, et une note facultative en bas. `breathe` : anneau respirant, pour les cartes qui affichent des données. */
 export function Panel({
   title,
   icon: Icon,
   action,
   note,
+  breathe = false,
   children,
 }: {
   title: string
   icon: LucideIcon
   action?: ReactNode
   note?: string | null
+  breathe?: boolean
   children: ReactNode
 }) {
   return (
-    <section className="space-y-3 rounded-2xl border border-border/50 bg-card p-4">
+    <section className={cn("space-y-3 rounded-2xl border border-border/50 bg-card p-4", breathe && "tile-breathe relative")}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
           <Icon className="h-4 w-4 shrink-0" aria-hidden />

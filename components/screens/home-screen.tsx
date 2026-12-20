@@ -135,7 +135,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
     <div className="space-y-4">
       {header}
 
-      <Panel title={T.healthTitle} icon={ShieldCheck} note={staleNote(summary.error, sum !== null, errors)}>
+      <Panel title={T.healthTitle} icon={ShieldCheck} breathe note={staleNote(summary.error, sum !== null, errors)}>
         {sum ? (
           <>
             <div className="flex items-end justify-between gap-4">
@@ -174,7 +174,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
         )}
       </Panel>
 
-      <Panel title={T.transferTitle} icon={ArrowRightLeft}>
+      <Panel title={T.transferTitle} icon={ArrowRightLeft} breathe>
         {tv === null ? (
           <p className="text-sm text-muted-foreground">{S.common.loading}</p>
         ) : tv.known ? (
@@ -193,7 +193,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
         )}
       </Panel>
 
-      <Panel title={T.mysticTitle} icon={Trophy} note={staleNote(mystic.error, rows !== null, errors)}>
+      <Panel title={T.mysticTitle} icon={Trophy} breathe note={staleNote(mystic.error, rows !== null, errors)}>
         {rows === null ? (
           mystic.error === "premium_required" ? (
             <p className="text-sm leading-relaxed text-muted-foreground">{T.mysticPremium}</p>
@@ -228,6 +228,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
       <Panel
         title={T.eventsTitle}
         icon={CalendarDays}
+        breathe
         note={staleNote(calendar.error, calendar.value !== null, errors)}
         action={
           <button
@@ -261,7 +262,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
         )}
       </Panel>
 
-      <Panel title={T.alliancesTitle} icon={Users} note={staleNote(summary.error, sum !== null, errors)}>
+      <Panel title={T.alliancesTitle} icon={Users} breathe note={staleNote(summary.error, sum !== null, errors)}>
         {sum && (
           <ol className="divide-y divide-border/50">
             {sum.alliances.slice(0, 5).map((a, i) => (
