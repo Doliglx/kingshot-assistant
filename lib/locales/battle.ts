@@ -32,7 +32,7 @@ export interface BattleText {
   optStart: string
   optStop: string
   optStopped: string
-  optPhase: Record<1 | 2 | 3, string>
+  optPhase: Record<1 | 2 | 3 | 4, string>
   optProgress: (done: number, total: number) => string
   optBest: string
   optVsReal: (gain: string) => string
@@ -88,11 +88,11 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     simulateMix: "Simulate this mix",
     optTitle: "Best troop mix",
     optIntro: (n) =>
-      `Tests about ${n} mixes, then checks the best ones over 1,000 fights. It takes about 2 minutes, and each simulation counts in your daily request budget.`,
+      `Tests about ${n} mixes, then checks the best ones over 1,000 fights. It takes under a minute, and each simulation counts in your daily request budget.`,
     optStart: "Find the best mix",
     optStop: "Stop",
     optStopped: "Search stopped.",
-    optPhase: { 1: "Grid at 10 %", 2: "Refining at 5 %", 3: "Check over 1,000 fights" },
+    optPhase: { 1: "Grid at 20 %", 2: "Refining at 10 %", 3: "Refining at 5 %", 4: "Check over 1,000 fights" },
     optProgress: (done, total) => `${done} / ${total}`,
     optBest: "Best mix found",
     optVsReal: (gain) => `${gain} losses dealt compared with the real mix (1,000 fights each).`,
@@ -101,7 +101,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     optConfirmed: "Checked over 1,000 fights",
     rallyTitle: "Rally: leader heroes and joiners",
     rallyIntro: (n) =>
-      `Tries each hero in the leader's three slots, then looks for the best ${n} joiners (the game counts ${n}). About 100 simulations, roughly 2 minutes, all counted in your daily request quota.`,
+      `Tries each hero in the leader's three slots, then looks for the best ${n} joiners (the game counts ${n}). At most one simulation per second (API limit), each counted in your daily request quota.`,
     rallyStart: "Find the best heroes and joiners",
     rallyPhase: { heroes: "Leader heroes", solo: "Joiners one by one", team: "Joiner team", confirm: "Check over 1,000 fights" },
     rallyHeroes: "Leader heroes",
@@ -120,7 +120,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     rallyOwned: "Heroes available (tap to remove one nobody in the rally has):",
     rallyFree: (n) => `${n === 1 ? "1 slot" : `${n} slots`}: no tested joiner adds anything more in the simulator (for example a duplicate that does not stack).`,
     rallyCaveat:
-      "A replacement hero keeps the gear of the hero it replaces, with the stars and widget level chosen above (or the replaced hero's). Joiner skills use the level chosen above. Check that these heroes are really available.",
+      "A replacement hero keeps the gear of the hero it replaces, with the stars and widget level chosen above (or the replaced hero's). Joiner skills use the level chosen above. When attacking, a widget that only works on defense counts as 0 for every hero compared. Bonuses already included in the report's stats (probably including the original heroes' active widgets) still count, so a replacement can be slightly overestimated. Check that these heroes are really available.",
     caveat:
       "Indicative results: the site's model estimates stats above TG 5 and runs high on rally losses. The joiners' troops are assumed available.",
   },
@@ -149,11 +149,11 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     simulateMix: "Simuler cette répartition",
     optTitle: "Meilleure répartition",
     optIntro: (n) =>
-      `Teste environ ${n} répartitions, puis vérifie les meilleures sur 1 000 combats. Compte environ 2 minutes ; chaque simulation compte dans ton quota quotidien de requêtes.`,
+      `Teste environ ${n} répartitions, puis vérifie les meilleures sur 1 000 combats. Compte moins d'une minute ; chaque simulation compte dans ton quota quotidien de requêtes.`,
     optStart: "Chercher la meilleure répartition",
     optStop: "Arrêter",
     optStopped: "Recherche arrêtée.",
-    optPhase: { 1: "Grille à 10 %", 2: "Affinage à 5 %", 3: "Vérification sur 1 000 combats" },
+    optPhase: { 1: "Grille à 20 %", 2: "Affinage à 10 %", 3: "Affinage à 5 %", 4: "Vérification sur 1 000 combats" },
     optProgress: (done, total) => `${done} / ${total}`,
     optBest: "Meilleure répartition trouvée",
     optVsReal: (gain) => `${gain} de pertes infligées par rapport à la répartition réelle (1 000 combats chacune).`,
@@ -162,7 +162,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     optConfirmed: "Vérifié sur 1 000 combats",
     rallyTitle: "Ralliement : héros du leader et joiners",
     rallyIntro: (n) =>
-      `Teste chaque héros aux trois places du leader, puis cherche les ${n} meilleurs joiners (le jeu en compte ${n}). Environ 100 simulations, compte environ 2 minutes ; chacune compte dans ton quota quotidien de requêtes.`,
+      `Teste chaque héros aux trois places du leader, puis cherche les ${n} meilleurs joiners (le jeu en compte ${n}). Une simulation par seconde au plus (limite de l'API) ; chacune compte dans ton quota quotidien de requêtes.`,
     rallyStart: "Chercher les meilleurs héros et joiners",
     rallyPhase: { heroes: "Héros du leader", solo: "Joiners un par un", team: "Équipe de joiners", confirm: "Vérification sur 1 000 combats" },
     rallyHeroes: "Héros du leader",
@@ -181,7 +181,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     rallyOwned: "Héros disponibles (touche pour retirer un héros que personne du rally n'a) :",
     rallyFree: (n) => `${n === 1 ? "1 place" : `${n} places`} : aucun joiner testé n'apporte plus dans le simulateur (par exemple un double qui ne se cumule pas).`,
     rallyCaveat:
-      "Un héros remplaçant garde l'équipement du héros qu'il remplace, avec les étoiles et le niveau d'arme choisis plus haut (ou ceux du héros remplacé). Les compétences de joiner utilisent le niveau choisi plus haut. Vérifie que ces héros sont bien disponibles.",
+      "Un héros remplaçant garde l'équipement du héros qu'il remplace, avec les étoiles et le niveau d'arme choisis plus haut (ou ceux du héros remplacé). Les compétences de joiner utilisent le niveau choisi plus haut. En attaque, une arme qui n'agit qu'en défense est comptée à 0, pour tous les héros comparés. Les bonus déjà inclus dans les stats du rapport (dont, probablement, les armes actives des héros d'origine) restent comptés : un remplacement peut être un peu surestimé. Vérifie que ces héros sont bien disponibles.",
     caveat:
       "Résultats indicatifs : le modèle du site estime les stats au-delà de TG 5 et surestime les pertes des rallies. Les troupes des joueurs du rally sont supposées disponibles.",
   },

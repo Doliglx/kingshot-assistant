@@ -165,6 +165,8 @@ export interface CatalogHero {
   /** Génération du héros (1 = dès le début ; les suivantes se débloquent avec le temps). */
   generation: number
   hasWidget: boolean
+  /** Quand l'arme exclusive agit : "rally", "defender"… (null si inconnu ou pas d'arme). */
+  widgetScope: string | null
   /** La compétence active quand le héros est joiner d'un rallye, si le simulateur la modélise. */
   joinerSkill: string | null
 }
@@ -193,6 +195,7 @@ export function parseCatalog(raw: unknown): SimCatalog {
       rarity: typeof h.rarity === "string" ? h.rarity : "",
       generation: num(h.generation) ?? 1,
       hasWidget: Object.keys(obj(h.widget)).length > 0,
+      widgetScope: typeof obj(h.widget).scope === "string" ? (obj(h.widget).scope as string) : null,
       joinerSkill: joiner ? (joiner.name as string) : null,
     })
   }
@@ -287,7 +290,7 @@ export const withHeroes = (request: Rec, heroes: Rec[], runs: number): Rec => si
 export const withJoiners = (request: Rec, joiners: { hero: string; level: number }[], runs: number): Rec =>
   sideRequest(request, runs, { joiners })
 
-/** Les héros candidats pour la place d'un héros du leader : même type de troupe, autre nom. */
+/** Les héros candidats pour la place d'un héros du leader : même type de troupe, autre nom, mythiques seulement. */
 export function heroCandidates(
   catalog: SimCatalog,
   slot: Rec,
@@ -297,10 +300,26 @@ export function heroCandidates(
   const current = catalog.heroes.find((h) => h.name === heroName(slot))
   if (!current) return []
   return pool.filter(
-    (h) => h.troop === current.troop && h.name !== current.name && !taken.includes(h.name) && h.rarity !== "rare"
+    (h) =>
+      h.troop === current.troop &&
+      h.name !== current.name &&
+      !taken.includes(h.name) &&
+      h.rarity !== "rare" &&
+      h.rarity !== "epic"
   )
 }
 
 /** Les héros dont la compétence de joiner est modélisée par le simulateur. */
 export const joinerCandidates = (catalog: SimCatalog, pool: readonly CatalogHero[] = catalog.heroes): CatalogHero[] =>
   pool.filter((h) => h.joinerSkill !== null)
+
+/**
+ * Côté attaquant, une arme exclusive qui n'agit qu'en défense ne compte pas :
+ * son niveau est mis à 0 (le simulateur l'ajouterait sinon aux stats du héros).
+ */
+export function attackWidgets(heroes: Rec[], catalog: SimCatalog): Rec[] {
+  return heroes.map((h) => {
+    const c = catalog.heroes.find((x) => x.name === heroName(h))
+    return c && c.widgetScope === "defender" ? { ...h, widget: 0 } : h
+  })
+}

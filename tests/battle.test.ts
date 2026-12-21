@@ -18,6 +18,7 @@ import {
   joinersOf,
   leaderHeroes,
   parseCatalog,
+  attackWidgets,
   availableHeroes,
   levelInput,
   reportGeneration,
@@ -174,10 +175,10 @@ describe("rally: leader heroes and joiners", () => {
     assert.deepEqual(swapHero(triton, lotte), { hero: "Lotte", star: 30, gear: [{ slot: 1 }], widget: 10 })
   })
 
-  it("offers same-type candidates, not rare and not already taken", () => {
+  it("offers same-type mythic candidates not already taken", () => {
     const slot = leaderHeroes(req)[0]
-    assert.deepEqual(heroCandidates(catalog, slot, ["Triton", "Petra"]).map((h) => h.name), ["Howard", "Lotte"])
-    assert.deepEqual(heroCandidates(catalog, slot, ["Triton", "Howard"]).map((h) => h.name), ["Lotte"])
+    assert.deepEqual(heroCandidates(catalog, slot, ["Triton", "Petra"]).map((h) => h.name), ["Lotte"], "epic Howard is not a leader candidate")
+    assert.deepEqual(heroCandidates(catalog, slot, ["Triton", "Lotte"]).map((h) => h.name), [])
     assert.deepEqual(heroCandidates(catalog, { hero: "Unknown" }, []), [])
   })
 
@@ -233,5 +234,20 @@ describe("rally: leader heroes and joiners", () => {
     assert.equal(levelInput("31", 1, 30), undefined)
     assert.equal(levelInput("0", 0, 10), 0)
     assert.equal(levelInput("2.5", 0, 10), undefined)
+  })
+
+  it("counts a defense-only widget as 0 on the attacking side", () => {
+    const cat = parseCatalog({
+      heroes: [
+        { name: "Triton", troop: "infantry", widget: { scope: "defender", stat: "defense" }, skills: [] },
+        { name: "Yang", troop: "archer", widget: { scope: "rally", stat: "lethality" }, skills: [] },
+        { name: "Amane", troop: "archer", skills: [] },
+      ],
+    })
+    assert.equal(cat.heroes[0].widgetScope, "defender")
+    assert.equal(cat.heroes[2].widgetScope, null)
+    const hs = [{ hero: "Triton", widget: 10, star: 30 }, { hero: "Yang", widget: 10 }, { hero: "Amane" }, { hero: "Unknown", widget: 5 }]
+    assert.deepEqual(attackWidgets(hs, cat), [{ hero: "Triton", widget: 0, star: 30 }, { hero: "Yang", widget: 10 }, { hero: "Amane" }, { hero: "Unknown", widget: 5 }])
+    assert.equal(hs[0].widget, 10, "input not changed")
   })
 })

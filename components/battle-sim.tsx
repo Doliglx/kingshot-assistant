@@ -20,6 +20,7 @@ import {
   cleanMailId,
   extractRequest,
   gridMixes,
+  attackWidgets,
   availableHeroes,
   heroCandidates,
   levelInput,
@@ -52,10 +53,14 @@ import { BATTLE_TEXT } from "@/lib/locales/battle"
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
 /** Joiners gardés après le test un par un, pour composer l'équipe. */
-const JOINER_SHORTLIST = 8
-/** Espacement des simulations : 60 / min jusqu'à 100 combats, 12 / min au-delà (limites de l'API). */
-const PACE_MS = 1100
-const DEEP_PACE_MS = 5500
+const JOINER_SHORTLIST = 6
+/** Répartitions vérifiées sur 1 000 combats à la fin de la recherche. */
+const FINALISTS = 2
+/** Estimation des étapes après la grille (affinages et vérification), pour la barre de progression. */
+const OPT_EXTRA = 12 + FINALISTS + 1
+/** Espacement des départs : 60 / min jusqu'à 100 combats, 12 / min au-delà (limites de l'API), avec une petite marge. */
+const GAP_MS = 1020
+const DEEP_GAP_MS = 5100
 const QUICK_RUNS = 100
 const DEEP_RUNS = 1000
 
@@ -110,12 +115,14 @@ export function BattleSimModule() {
   const [manualError, setManualError] = useState<string | null>(null)
 
   const [optRunning, setOptRunning] = useState(false)
-  const [optPhase, setOptPhase] = useState<1 | 2 | 3>(1)
+  const [optPhase, setOptPhase] = useState<1 | 2 | 3 | 4>(1)
   const [optDone, setOptDone] = useState(0)
   const [optTotal, setOptTotal] = useState(0)
   const [optResult, setOptResult] = useState<Optimum | null>(null)
   const [optMessage, setOptMessage] = useState<string | null>(null)
   const stopRef = useRef(false)
+  const pacerRef = useRef({ next: 0, nextDeep: 0 })
+  const memoRef = useRef(new Map<string, SimResult>())
 
   const [rallyRunning, setRallyRunning] = useState(false)
   const [rallyPhase, setRallyPhase] = useState<"heroes" | "solo" | "team" | "confirm">("heroes")
@@ -184,6 +191,29 @@ export function BattleSimModule() {
     }
   }
 
+  /**
+   * Une simulation au rythme permis par l'API : les départs sont espacés (60 / min, 12 / min
+   * au-delà de 100 combats) sans attendre la réponse précédente en plus. Une requête déjà
+   * jouée n'est pas renvoyée : la même requête donne toujours le même résultat.
+   */
+  const paced = async (body: Record<string, unknown>, tk: string): Promise<SimResult> => {
+    const key = JSON.stringify(body)
+    const hit = memoRef.current.get(key)
+    if (hit) return hit
+    const deep = typeof body.runs === "number" && body.runs > QUICK_RUNS
+    const now = Date.now()
+    const p = pacerRef.current
+    let at = Math.max(now, p.next)
+    if (deep) at = Math.max(at, p.nextDeep)
+    p.next = at + GAP_MS
+    if (deep) p.nextDeep = at + DEEP_GAP_MS
+    if (at > now) await sleep(at - now)
+    if (stopRef.current) throw new Error("stopped")
+    const r = await simulate(body, tk)
+    memoRef.current.set(key, r)
+    return r
+  }
+
   const loadReport = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!token || busy || searching) return
@@ -207,6 +237,7 @@ export function BattleSimModule() {
       return
     }
     const totals = typeTotals(loaded.value.request)
+    memoRef.current.clear()
     setBase({ mailId: id, request: loaded.value.request, result: loaded.value.result, totals })
     setMixInputs(mixOf(totals))
     setManual(null)
@@ -232,7 +263,7 @@ export function BattleSimModule() {
     setManualBusy(true)
     setManualError(null)
     try {
-      const result = await simulate(applyMix(base.request, typedMix, QUICK_RUNS), token)
+      const result = await paced(applyMix(base.request, typedMix, QUICK_RUNS), token)
       setManual({ mix: typedMix, result })
     } catch (e) {
       setManualError(errorText(kindOf(e)))
@@ -249,43 +280,46 @@ export function BattleSimModule() {
     setOptMessage(null)
     const tried: Tried[] = []
     let done = 0
-    const pass = async (mixes: Mix[], runs: number, pace: number): Promise<Tried[] | null> => {
-      const out: Tried[] = []
+    const tick = () => setOptDone(++done)
+    const top = (): Tried => tried.reduce((b, t) => (better(t.result, b.result) ? t : b), tried[0])
+    const pass = async (mixes: Mix[]) => {
       for (const mix of mixes) {
-        if (stopRef.current) return null
-        out.push({ mix, result: await simulate(applyMix(base.request, mix, runs), token) })
-        done += 1
-        setOptDone(done)
-        await sleep(pace)
+        if (tried.some((t) => sameMix(t.mix, mix))) continue
+        tried.push({ mix, result: await paced(applyMix(base.request, mix, QUICK_RUNS), token) })
+        tick()
       }
-      return out
     }
+    // La répartition réelle sur 1 000 combats ne dépend pas de la recherche : elle part tout de suite.
+    const realMix = mixOf(base.totals)
+    const realP = paced(applyMix(base.request, realMix, DEEP_RUNS), token)
+    realP.catch(() => undefined)
     try {
-      // 1. Grille à 10 %.
-      const grid = gridMixes(0.1, types)
+      // 1. Grille à 20 %, puis 2. affinage à 10 % et 3. à 5 % autour du meilleur point.
+      const grid = gridMixes(0.2, types)
       setOptPhase(1)
       setOptDone(0)
-      setOptTotal(grid.length + 4)
-      const p1 = await pass(grid, QUICK_RUNS, PACE_MS)
-      if (!p1) throw new Error("stopped")
-      tried.push(...p1)
-      // 2. Affinage à 5 % autour du meilleur point.
-      const top = tried.reduce<Tried | null>((b, t) => (better(t.result, b?.result ?? null) ? t : b), null)
-      const near = top ? nearMixes(top.mix, 0.05, 0.1, types).filter((m) => !tried.some((t) => sameMix(t.mix, m))) : []
+      setOptTotal(grid.length + OPT_EXTRA)
+      await pass(grid)
       setOptPhase(2)
-      setOptTotal(grid.length + near.length + 4)
-      const p2 = await pass(near, QUICK_RUNS, PACE_MS)
-      if (!p2) throw new Error("stopped")
-      tried.push(...p2)
-      // 3. Les trois meilleures et la répartition réelle, sur 1 000 combats.
-      const ranked = [...tried].sort((a, b) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0))
-      const finalists = ranked.slice(0, 3).map((t) => t.mix)
-      const realMix = mixOf(base.totals)
+      const near10 = nearMixes(top().mix, 0.1, 0.1, types)
+      setOptTotal(done + near10.length + 6 + FINALISTS + 1)
+      await pass(near10)
       setOptPhase(3)
+      const near5 = nearMixes(top().mix, 0.05, 0.05, types)
+      setOptTotal(done + near5.length + FINALISTS + 1)
+      await pass(near5)
+      // 4. Les meilleures et la répartition réelle, sur 1 000 combats.
+      setOptPhase(4)
+      const ranked = [...tried].sort((a, b) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0))
+      const finalists = ranked.slice(0, FINALISTS).map((t) => t.mix)
       setOptTotal(done + finalists.length + 1)
-      const p3 = await pass([realMix, ...finalists], DEEP_RUNS, DEEP_PACE_MS)
-      if (!p3) throw new Error("stopped")
-      const [real, ...checked] = p3
+      const checked: Tried[] = []
+      for (const mix of finalists) {
+        checked.push({ mix, result: await paced(applyMix(base.request, mix, DEEP_RUNS), token) })
+        tick()
+      }
+      const real: Tried = { mix: realMix, result: await realP }
+      tick()
       const best = checked.reduce<Tried>((b, t) => (better(t.result, b.result) ? t : b), checked[0])
       setOptResult({ best: better(best.result, real.result) ? best : real, real: real.result })
     } catch (e) {
@@ -294,7 +328,6 @@ export function BattleSimModule() {
     setOptRunning(false)
   }
 
-
   const runRally = async () => {
     if (!token || !base || !catalog || searching || !levelsOk || joinerLv === undefined) return
     stopRef.current = false
@@ -302,18 +335,20 @@ export function BattleSimModule() {
     setRallyResult(null)
     setRallyMessage(null)
     let done = 0
-    const step = async (body: unknown, pace: number): Promise<SimResult> => {
-      if (stopRef.current) throw new Error("stopped")
-      const r = await simulate(body, token)
-      done += 1
-      setRallyDone(done)
-      await sleep(pace)
+    const step = async (body: Record<string, unknown>): Promise<SimResult> => {
+      const r = await paced(body, token)
+      setRallyDone(++done)
       return r
     }
+    // Une arme défensive ne joue pas en attaque : elle est mise à 0 pour tous les héros comparés.
+    const fix = (hs: Record<string, unknown>[]) => attackWidgets(hs, catalog)
+    const req = base.request
+    const realHeroes = fix(leaderHeroes(req))
+    const realJoiners = joinersOf(req)
+    // Le rapport sur 1 000 combats ne dépend pas de la recherche : il part tout de suite.
+    const realP = paced(withJoiners(withHeroes(req, realHeroes, DEEP_RUNS), realJoiners, DEEP_RUNS), token)
+    realP.catch(() => undefined)
     try {
-      const req = base.request
-      const realHeroes = leaderHeroes(req)
-      const realJoiners = joinersOf(req)
       // Seuls les héros des générations débloquées et non exclus par le joueur sont essayés.
       const usable = availableHeroes(catalog, gen, excluded)
       const pool = joinerCandidates(catalog, usable)
@@ -322,18 +357,23 @@ export function BattleSimModule() {
       const shortSize = Math.min(JOINER_SHORTLIST, pool.length)
       setRallyDone(0)
       setRallyTotal(
-        1 + realHeroes.reduce((n, h) => n + heroCandidates(catalog, h, [], usable).length, 0) + pool.length + 1 + shortSize * counted + 2
+        1 +
+          realHeroes.reduce((n, h) => n + heroCandidates(catalog, h, [], usable).length, 0) +
+          1 +
+          pool.length +
+          shortSize * Math.max(0, counted - 1) +
+          2
       )
 
       // 1. Héros du leader : chaque place à son tour, les autres fixées.
       setRallyPhase("heroes")
       let heroes = realHeroes
-      let bestRes = await step(withHeroes(req, heroes, QUICK_RUNS), PACE_MS)
+      let bestRes = await step(withHeroes(req, heroes, QUICK_RUNS))
       for (let i = 0; i < heroes.length; i++) {
         const taken = heroes.map(heroName)
         for (const cand of heroCandidates(catalog, heroes[i], taken, usable)) {
-          const trial = heroes.map((h, j) => (j === i ? swapHero(h, cand, levels) : h))
-          const r = await step(withHeroes(req, trial, QUICK_RUNS), PACE_MS)
+          const trial = fix(heroes.map((h, j) => (j === i ? swapHero(h, cand, levels) : h)))
+          const r = await step(withHeroes(req, trial, QUICK_RUNS))
           if (better(r, bestRes)) {
             bestRes = r
             heroes = trial
@@ -342,36 +382,42 @@ export function BattleSimModule() {
       }
       const reqHeroes = withHeroes(req, heroes, QUICK_RUNS)
 
-      // 2. Chaque joiner seul, pour garder les plus utiles.
+      // 2. Sans joiner, puis chaque joiner seul : c'est aussi le premier tour de l'équipe.
       setRallyPhase("solo")
+      const none = await step(withJoiners(reqHeroes, [], QUICK_RUNS))
       const solo: { hero: string; result: SimResult }[] = []
       for (const cand of pool) {
-        solo.push({ hero: cand.name, result: await step(withJoiners(reqHeroes, [{ hero: cand.name, level: joinerLv }], QUICK_RUNS), PACE_MS) })
+        solo.push({ hero: cand.name, result: await step(withJoiners(reqHeroes, [{ hero: cand.name, level: joinerLv }], QUICK_RUNS)) })
       }
       solo.sort((a, b) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0))
-      const shortlist = solo.slice(0, JOINER_SHORTLIST).map((x) => x.hero)
+      const shortlist = solo.slice(0, shortSize).map((x) => x.hero)
 
       // 3. Équipe : on ajoute à chaque tour le joiner qui aide le plus (doublons permis).
-      setRallyPhase("team")
       // Un joiner n'est gardé que s'il améliore le résultat (un double qui ne se cumule pas est écarté).
+      setRallyPhase("team")
       let team: Joiner[] = []
-      let teamRes = await step(withJoiners(reqHeroes, [], QUICK_RUNS), PACE_MS)
-      for (let k = 0; k < counted; k++) {
-        let pick: { team: Joiner[]; result: SimResult } | null = null
-        for (const hero of shortlist) {
-          const trial = [...team, { hero, level: joinerLv }]
-          const r = await step(withJoiners(reqHeroes, trial, QUICK_RUNS), PACE_MS)
-          if (!pick || better(r, pick.result)) pick = { team: trial, result: r }
+      let teamRes = none
+      if (solo.length > 0 && better(solo[0].result, none)) {
+        team = [{ hero: solo[0].hero, level: joinerLv }]
+        teamRes = solo[0].result
+        for (let k = 1; k < counted; k++) {
+          let pick: { team: Joiner[]; result: SimResult } | null = null
+          for (const hero of shortlist) {
+            const trial = [...team, { hero, level: joinerLv }]
+            const r = await step(withJoiners(reqHeroes, trial, QUICK_RUNS))
+            if (!pick || better(r, pick.result)) pick = { team: trial, result: r }
+          }
+          if (!pick || !better(pick.result, teamRes)) break
+          team = pick.team
+          teamRes = pick.result
         }
-        if (!pick || !better(pick.result, teamRes)) break
-        team = pick.team
-        teamRes = pick.result
       }
 
       // 4. Rapport contre meilleur choix, sur 1 000 combats.
       setRallyPhase("confirm")
-      const real = await step(withJoiners(withHeroes(req, realHeroes, DEEP_RUNS), realJoiners, DEEP_RUNS), DEEP_PACE_MS)
-      const best = await step(withJoiners(withHeroes(req, heroes, DEEP_RUNS), team, DEEP_RUNS), 0)
+      const best = await step(withJoiners(withHeroes(req, heroes, DEEP_RUNS), team, DEEP_RUNS))
+      const real = await realP
+      setRallyDone(++done)
       const win = better(best, real)
       setRallyResult({
         heroes: (win ? heroes : realHeroes).map(heroName),
@@ -389,7 +435,7 @@ export function BattleSimModule() {
   }
 
   const total = base ? totalOf(base.totals) : 0
-  const gridSize = base ? gridMixes(0.1, typesIn(base.totals)).length : 0
+  const gridSize = base ? gridMixes(0.2, typesIn(base.totals)).length : 0
 
   const resultRows = (r: SimResult, title: string): ReactNode => (
     <div className="space-y-1">
@@ -508,7 +554,7 @@ export function BattleSimModule() {
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.optTitle}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 px-4">
-            <p className="text-sm leading-relaxed text-muted-foreground">{T.optIntro(gridSize + 20)}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">{T.optIntro(gridSize + OPT_EXTRA)}</p>
             {optRunning ? (
               <div className="space-y-2">
                 <p className="text-sm">
