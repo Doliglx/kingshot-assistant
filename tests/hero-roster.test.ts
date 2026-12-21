@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { existsSync } from "node:fs"
 import { HEROES, heroImage } from "../lib/heroes"
-import { MAX_STAR, MAX_WIDGET, SORTED_HEROES, ownedCount, rosterGeneration, sanitizeRoster } from "../lib/hero-roster"
+import { MAX_STAR, MAX_WIDGET, PETALS, SORTED_HEROES, STARS, ownedCount, petalAt, rosterGeneration, sanitizeRoster, tapStar } from "../lib/hero-roster"
 import { sanitizeBackupData, summarize } from "../lib/backup"
 
 describe("heroes list and portraits", () => {
@@ -54,5 +54,25 @@ describe("hero roster", () => {
     assert.equal(summarize(d).heroes, 1)
     assert.equal(sanitizeBackupData({ heroes: { Fake: {} } }).heroes, undefined)
     assert.equal(sanitizeBackupData({ heroes: "x" }).heroes, undefined)
+  })
+})
+
+describe("étoiles à toucher", () => {
+  it("5 étoiles de 6 branches = 30 niveaux", () => {
+    assert.equal(STARS * PETALS, MAX_STAR)
+  })
+
+  it("chaque branche est reconnue, dans le sens de remplissage du jeu (bas, gauche, haut, droite)", () => {
+    const at = (deg: number) => petalAt(20 * Math.cos((deg * Math.PI) / 180), 20 * Math.sin((deg * Math.PI) / 180), 25)
+    assert.deepEqual([90, 150, 210, 270, 330, 30].map(at), [1, 2, 3, 4, 5, 6])
+    assert.deepEqual([90, 150, -150, -90, -30, 30].map(at), [1, 2, 3, 4, 5, 6])
+    assert.equal(petalAt(1, 1, 25), PETALS)
+  })
+
+  it("toucher fixe le niveau, retoucher la dernière branche l'enlève", () => {
+    assert.equal(tapStar(30, 4, 4), 28)
+    assert.equal(tapStar(28, 4, 4), 27)
+    assert.equal(tapStar(1, 0, 1), 0)
+    assert.equal(tapStar(3, 4, 6), 30)
   })
 })

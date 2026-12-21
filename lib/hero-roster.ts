@@ -9,6 +9,10 @@ import { HEROES, heroByName } from "./heroes"
 export const MAX_STAR = 30
 export const MAX_WIDGET = 10
 
+/** Une étoile du jeu a 6 branches : 5 étoiles = 30 niveaux. */
+export const PETALS = 6
+export const STARS = MAX_STAR / PETALS
+
 export interface HeroLevel {
   star: number
   widget: number
@@ -31,6 +35,25 @@ export function sanitizeRoster(raw: unknown): Roster {
     out[h.name] = { star: int(o.star, MAX_STAR), widget: h.widget ? int(o.widget, MAX_WIDGET) : 0 }
   }
   return out
+}
+
+/**
+ * Branche touchée dans une étoile (1 à 6), d'après la distance au centre. Les branches se
+ * remplissent dans le sens des aiguilles d'une montre à partir du bas : à 4 sur 6, le côté
+ * gauche est plein et le côté droit vide, comme dans le jeu. Toucher le centre (moins d'un
+ * quart du rayon) vise l'étoile entière.
+ */
+export function petalAt(dx: number, dy: number, radius: number): number {
+  if (Math.hypot(dx, dy) < radius / 4) return PETALS
+  const deg = (Math.atan2(dy, dx) * 180) / Math.PI
+  const k = Math.round((deg - 90) / 60)
+  return (((k % PETALS) + PETALS) % PETALS) + 1
+}
+
+/** Nouveau niveau après avoir touché une branche ; toucher la dernière branche remplie l'enlève. */
+export function tapStar(current: number, starIndex: number, petal: number): number {
+  const target = Math.min(MAX_STAR, Math.max(0, starIndex * PETALS + petal))
+  return target === current ? current - 1 : target
 }
 
 export const ownedCount = (r: Roster): number => Object.keys(r).length

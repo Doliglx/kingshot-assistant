@@ -8,9 +8,10 @@ import { cn } from "@/lib/utils"
 import { Panel } from "@/components/screens/parts"
 import { HeroAvatar } from "@/components/hero-avatar"
 import { HeroSkills } from "@/components/skill-icon"
+import { StarPicker } from "@/components/star-picker"
 import { useSettings } from "@/components/app-settings"
 import { HEROES_TEXT } from "@/lib/locales/heroes"
-import { MAX_STAR, MAX_WIDGET, ROSTER_EVENT, SORTED_HEROES, loadRoster, ownedCount, saveRoster, type Roster } from "@/lib/hero-roster"
+import { MAX_STAR, MAX_WIDGET, PETALS, ROSTER_EVENT, SORTED_HEROES, loadRoster, ownedCount, saveRoster, type Roster } from "@/lib/hero-roster"
 import { takeSettingsSection } from "@/lib/nav-intent"
 
 const numCls =
@@ -60,10 +61,9 @@ export function HeroRosterPanel() {
     update(next)
   }
 
-  const setLevel = (name: string, field: "star" | "widget", raw: string, max: number) => {
+  const setWidget = (name: string, raw: string) => {
     const digits = raw.replace(/\D/g, "").slice(0, 2)
-    const n = digits === "" ? 0 : Math.min(max, Number(digits))
-    update({ ...roster, [name]: { ...roster[name], [field]: n } })
+    update({ ...roster, [name]: { ...roster[name], widget: digits === "" ? 0 : Math.min(MAX_WIDGET, Number(digits)) } })
   }
 
   const generations = [...new Set(SORTED_HEROES.map((h) => h.generation))]
@@ -107,52 +107,48 @@ export function HeroRosterPanel() {
                   return (
                     <div
                       key={h.name}
-                      className={cn(
-                        "flex items-center gap-3 rounded-xl border p-2",
-                        lv ? "border-primary/40 bg-primary/5" : "border-border/50"
-                      )}
+                      data-hero={h.name}
+                      className={cn("space-y-2 rounded-xl border p-2", lv ? "border-primary/40 bg-primary/5" : "border-border/50")}
                     >
-                      <button
-                        type="button"
-                        onClick={() => toggle(h.name, !!h.widget)}
-                        aria-pressed={!!lv}
-                        aria-label={`${h.name} : ${lv ? H.owned : H.notOwned}`}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                      >
-                        <HeroAvatar name={h.name} size={44} className={lv ? "" : "opacity-40 grayscale"} />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold">{h.name}</span>
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {H.troop[h.troop]} · {h.widget ? H.widgetScope(h.widget.scope, h.widget.stat) : H.noWidget}
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggle(h.name, !!h.widget)}
+                          aria-pressed={!!lv}
+                          aria-label={`${h.name} : ${lv ? H.owned : H.notOwned}`}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        >
+                          <HeroAvatar name={h.name} size={44} className={lv ? "" : "opacity-40 grayscale"} />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold">{h.name}</span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {H.troop[h.troop]} · {h.widget ? H.widgetScope(h.widget.scope, h.widget.stat) : H.noWidget}
+                            </span>
+                            <HeroSkills name={h.name} size={18} className={cn("mt-1 justify-start", lv ? "" : "opacity-50")} />
                           </span>
-                          <HeroSkills name={h.name} size={18} className={cn("mt-1 justify-start", lv ? "" : "opacity-50")} />
-                        </span>
-                      </button>
-                      {lv && (
-                        <div className="flex shrink-0 gap-2">
-                          <label className="flex flex-col items-center gap-0.5">
-                            <span className="text-[10px] uppercase text-muted-foreground">{H.stars}</span>
+                        </button>
+                        {lv && h.widget && (
+                          <label className="flex shrink-0 flex-col items-center gap-0.5">
+                            <span className="text-[10px] uppercase text-muted-foreground">{H.widget}</span>
                             <input
                               inputMode="numeric"
-                              aria-label={`${h.name} ${H.stars}`}
-                              value={String(lv.star)}
-                              onChange={(e) => setLevel(h.name, "star", e.target.value, MAX_STAR)}
+                              aria-label={`${h.name} ${H.widget}`}
+                              value={String(lv.widget)}
+                              onChange={(e) => setWidget(h.name, e.target.value)}
                               className={numCls}
                             />
                           </label>
-                          {h.widget && (
-                            <label className="flex flex-col items-center gap-0.5">
-                              <span className="text-[10px] uppercase text-muted-foreground">{H.widget}</span>
-                              <input
-                                inputMode="numeric"
-                                aria-label={`${h.name} ${H.widget}`}
-                                value={String(lv.widget)}
-                                onChange={(e) => setLevel(h.name, "widget", e.target.value, MAX_WIDGET)}
-                                className={numCls}
-                              />
-                            </label>
-                          )}
-                        </div>
+                        )}
+                      </div>
+                      {lv && (
+                        <StarPicker
+                          value={lv.star}
+                          onChange={(star) => update({ ...roster, [h.name]: { ...lv, star } })}
+                          label={`${h.name} ${H.stars}`}
+                          lessLabel={`${h.name} : ${H.starLess}`}
+                          moreLabel={`${h.name} : ${H.starMore}`}
+                          valueText={H.starValue(Math.floor(lv.star / PETALS), lv.star % PETALS)}
+                        />
                       )}
                     </div>
                   )

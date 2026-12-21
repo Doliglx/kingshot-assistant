@@ -13,6 +13,9 @@ export interface HeroesText {
   owned: string
   notOwned: string
   stars: string
+  starLess: string
+  starMore: string
+  starValue: (full: number, petals: number) => string
   widget: string
   widgetScope: (scope: string, stat: string) => string
   noWidget: string
@@ -29,7 +32,7 @@ const STAT_FR: Record<string, string> = { attack: "attaque", defense: "défense"
 export const HEROES_TEXT: Record<Lang, HeroesText> = {
   en: {
     title: "My heroes",
-    note: "Tick the heroes you own and enter their stars (0 to 30, the battle simulator's scale; 30 is the maximum) and widget level (0 to 10). The battle simulator uses them to suggest leader heroes. Saved on this phone and in backups.",
+    note: "Tick the heroes you own, tap their stars as shown in the game (6 points per star; the centre fills the whole star, − and + adjust by one point) and enter their widget level (0 to 10). The battle simulator uses them to suggest leader heroes. Saved on this phone and in backups.",
     count: (n) => (n === 0 ? "No hero entered yet" : `${n} hero${n === 1 ? "" : "es"} entered`),
     edit: "Edit",
     close: "Close",
@@ -38,6 +41,9 @@ export const HEROES_TEXT: Record<Lang, HeroesText> = {
     owned: "Owned",
     notOwned: "Not owned",
     stars: "Stars",
+    starLess: "one point less",
+    starMore: "one point more",
+    starValue: (full, petals) => `${full} star${full === 1 ? "" : "s"}${petals > 0 ? ` + ${petals}/6` : ""}`,
     widget: "Widget",
     widgetScope: (scope, stat) => `Widget: ${stat}, ${scope === "rally" ? "when attacking / rallying" : scope === "defender" ? "when defending only" : scope}`,
     noWidget: "No widget",
@@ -49,7 +55,7 @@ export const HEROES_TEXT: Record<Lang, HeroesText> = {
   },
   fr: {
     title: "Mes héros",
-    note: "Coche les héros que tu possèdes et indique leurs étoiles (0 à 30, échelle du simulateur ; 30 est le maximum) et le niveau de leur arme (0 à 10). Le simulateur de combat s'en sert pour proposer les héros du leader. Gardé sur ce téléphone et dans les sauvegardes.",
+    note: "Coche les héros que tu possèdes, touche leurs étoiles comme dans le jeu (6 branches par étoile ; le centre remplit toute l'étoile, − et + ajustent d'une branche) et indique le niveau de leur arme (0 à 10). Le simulateur de combat s'en sert pour proposer les héros du leader. Gardé sur ce téléphone et dans les sauvegardes.",
     count: (n) => (n === 0 ? "Aucun héros renseigné" : `${n} héros renseigné${n === 1 ? "" : "s"}`),
     edit: "Modifier",
     close: "Fermer",
@@ -58,6 +64,9 @@ export const HEROES_TEXT: Record<Lang, HeroesText> = {
     owned: "Possédé",
     notOwned: "Non possédé",
     stars: "Étoiles",
+    starLess: "une branche de moins",
+    starMore: "une branche de plus",
+    starValue: (full, petals) => `${full} étoile${full > 1 ? "s" : ""}${petals > 0 ? ` + ${petals}/6` : ""}`,
     widget: "Arme",
     widgetScope: (scope, stat) =>
       `Arme : ${STAT_FR[stat] ?? stat}, ${scope === "rally" ? "en attaque / rally" : scope === "defender" ? "en défense seulement" : scope}`,
