@@ -36,6 +36,7 @@ export async function collectBackupData(): Promise<BackupData> {
     rally: json(KEYS.rally),
     rallyGuideHidden: guide === null ? undefined : guide === "1",
     gatherSpeed: speed === null ? undefined : Number(speed),
+    heroes: json(KEYS.heroes),
     // Macros live in the Android app's own storage, or in local storage on the web.
     clicker: { configs: await loadConfigs(), appearance: await loadAppearance() },
   })
@@ -54,6 +55,7 @@ export async function applyBackupData(d: BackupData): Promise<void> {
   if (d.rally) writes.push([KEYS.rally, JSON.stringify(d.rally)])
   if (d.rallyGuideHidden !== undefined) writes.push([KEYS.rallyGuideHidden, d.rallyGuideHidden ? "1" : "0"])
   if (d.gatherSpeed !== undefined) writes.push([KEYS.gatherSpeed, String(d.gatherSpeed)])
+  if (d.heroes) writes.push([KEYS.heroes, JSON.stringify(d.heroes)])
   // The two ready-made macros must not come back on top of the restored ones.
   if (d.clicker) writes.push([KEYS.clickerSeeded, "1"])
 

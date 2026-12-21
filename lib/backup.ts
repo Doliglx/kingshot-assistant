@@ -16,6 +16,7 @@ import { isLang, type Lang } from "./messages"
 import { sanitizeLibrary, type ArtLibrary } from "./text-art"
 import { LIMITS, sanitizeAppearance, sanitizeConfig, type Appearance, type ClickConfig } from "./auto-clicker"
 import { sanitizeOrder } from "./module-order"
+import { sanitizeRoster, type Roster } from "./hero-roster"
 
 export const BACKUP_APP = "kingshot-assistant"
 export const BACKUP_FORMAT = 1
@@ -46,6 +47,7 @@ export interface BackupData {
   rallyGuideHidden?: boolean
   gatherSpeed?: number
   clicker?: { configs: ClickConfig[]; appearance: Appearance }
+  heroes?: Roster
 }
 
 export type BackupErrorCode = "not-backup" | "too-big" | "newer" | "bad-password" | "corrupt" | "unsupported"
@@ -108,6 +110,10 @@ export function sanitizeBackupData(raw: unknown): BackupData {
       appearance: sanitizeAppearance(c.appearance),
     }
   }
+  if (obj(o.heroes)) {
+    const heroes = sanitizeRoster(o.heroes)
+    if (Object.keys(heroes).length > 0) out.heroes = heroes
+  }
   return out
 }
 
@@ -116,6 +122,7 @@ export interface BackupSummary {
   folders: number
   macros: number
   leaders: number
+  heroes: number
   hasSettings: boolean
   hasOrder: boolean
 }
@@ -126,6 +133,7 @@ export function summarize(d: BackupData): BackupSummary {
     folders: d.textArt?.folders.length ?? 0,
     macros: d.clicker?.configs.length ?? 0,
     leaders: d.rally?.leaders.length ?? 0,
+    heroes: d.heroes ? Object.keys(d.heroes).length : 0,
     hasSettings: !!d.settings,
     hasOrder: !!d.order,
   }

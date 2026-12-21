@@ -99,11 +99,12 @@ export const fr: AppText = {
     locked: "Cette sauvegarde est chiffrée.",
     unlock: "Déverrouiller",
     found: "Cette sauvegarde contient",
-    summary: (t, f, m, l) =>
+    summary: (t, f, m, l, h) =>
       [
         t > 0 && `${t} modèle${t === 1 ? "" : "s"} Text Art${f > 0 ? ` dans ${f} dossier${f === 1 ? "" : "s"}` : ""}`,
         m > 0 && `${m} macro${m === 1 ? "" : "s"}`,
         l > 0 && `${l} leader${l === 1 ? "" : "s"} de rally`,
+        h > 0 && `${h} héros`,
       ]
         .filter(Boolean)
         .join(" · "),

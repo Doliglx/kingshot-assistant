@@ -36,6 +36,7 @@ import { RallyTiming } from "@/components/rally-timing"
 import { AutoClicker } from "@/components/auto-clicker"
 import { TextArtModule } from "@/components/text-art"
 import { BattleSimModule } from "@/components/battle-sim"
+import { OPEN_SETTINGS_EVENT } from "@/lib/nav-intent"
 import type { TileDef } from "@/components/module-grid"
 import { DevBadge, NewBadge } from "@/components/badges"
 import { handleBack } from "@/lib/back-stack"
@@ -117,6 +118,16 @@ export default function KingshotAssistant() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
+  }, [close])
+
+  // Un module demande les Réglages (ex. simulateur → « Mes héros ») : il se ferme et l'onglet change.
+  useEffect(() => {
+    const onOpen = () => {
+      if (stateRef.current.active) close()
+      setTab("settings")
+    }
+    window.addEventListener(OPEN_SETTINGS_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen)
   }, [close])
 
   const current = MODULES.find((m) => m.id === active)

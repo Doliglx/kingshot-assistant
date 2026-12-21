@@ -12,4 +12,5 @@ export const KEYS = {
   clickerConfigs: "ks-assist-autoclicker-v1",
   clickerAppearance: "ks-assist-autoclicker-appearance-v1",
   clickerSeeded: "ks-assist-autoclicker-seeded-v1",
+  heroes: "ks-assist-heroes-v1",
 } as const

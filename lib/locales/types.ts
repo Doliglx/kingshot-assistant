@@ -107,7 +107,7 @@ export interface AppText {
     unlock: string
     found: string
     /** One line describing what the backup holds. */
-    summary: (templates: number, folders: number, macros: number, leaders: number) => string
+    summary: (templates: number, folders: number, macros: number, leaders: number, heroes: number) => string
     settingsAndOrder: string
     replaceWarning: string
     replace: string

@@ -1,6 +1,6 @@
 "use client"
 
-// Réglages : royaume, jeton jeablist, module animé, notifications, langue, couleur, sauvegarde.
+// Réglages : royaume, jeton jeablist, mes héros, module animé, notifications, langue, couleur, sauvegarde.
 
 import { useEffect, useState } from "react"
 import { Bell, Check, Crown, Download, Eye, EyeOff, Globe, HardDriveDownload, KeyRound, Palette, RotateCcw, Upload, Users } from "lucide-react"
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { LANGS, LANG_NAMES, isLang } from "@/lib/messages"
 import { ACCENT_PRESETS, DEFAULT_HUE, accentColor, useSettings } from "@/components/app-settings"
 import { BackupDialog } from "@/components/backup-dialog"
+import { HeroRosterPanel } from "@/components/hero-roster-panel"
 import { Panel, ScreenHeader } from "@/components/screens/parts"
 import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { APP_VERSION } from "@/lib/app-version"
@@ -173,6 +174,8 @@ export function SettingsScreen() {
         )}
         {quota?.tier && <p className="text-xs text-muted-foreground">{S.tier(quota.tier)}</p>}
       </Panel>
+
+      <HeroRosterPanel />
 
       <Panel title={S.animationTitle} icon={Crown} note={S.animationHelp}>
         <label className="block space-y-2">

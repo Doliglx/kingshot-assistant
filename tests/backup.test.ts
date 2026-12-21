@@ -152,6 +152,6 @@ describe("backup: hostile content is cleaned", () => {
 
   it("summarises what a backup holds", async () => {
     const s = summarize(await openBackup(await createBackup(sample())))
-    assert.deepEqual(s, { templates: 1, folders: 1, macros: 0, leaders: 1, hasSettings: true, hasOrder: true })
+    assert.deepEqual(s, { templates: 1, folders: 1, macros: 0, leaders: 1, heroes: 0, hasSettings: true, hasOrder: true })
   })
 })

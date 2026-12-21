@@ -49,6 +49,11 @@ import {
 } from "@/lib/battle-logic"
 import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { BATTLE_TEXT } from "@/lib/locales/battle"
+import { HEROES_TEXT } from "@/lib/locales/heroes"
+import { HeroAvatar, HeroStrip } from "@/components/hero-avatar"
+import { useRoster } from "@/components/hero-roster-panel"
+import { ownedCount, rosterGeneration } from "@/lib/hero-roster"
+import { openSettingsSection } from "@/lib/nav-intent"
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
@@ -101,6 +106,10 @@ export function BattleSimModule() {
   const { lang, locale } = useSettings()
   const token = useToken()
   const T = BATTLE_TEXT[lang]
+  const HT = HEROES_TEXT[lang]
+  const roster = useRoster()
+  // Héros renseignés dans Réglages : ils remplacent les réglages génériques pour le leader.
+  const useMine = ownedCount(roster) > 0
   const E = SCREEN_TEXT[lang].home.errors
 
   const [mailInput, setMailInput] = useState("")
@@ -156,12 +165,15 @@ export function BattleSimModule() {
   }, [rally, token, catalog])
 
   const maxGen = catalog ? Math.max(1, ...catalog.heroes.map((h) => h.generation)) : 1
-  const gen = genInput ?? (catalog && base ? reportGeneration(base.request, catalog) : maxGen)
+  const gen =
+    genInput ??
+    (catalog && base ? Math.min(maxGen, Math.max(reportGeneration(base.request, catalog), rosterGeneration(roster))) : maxGen)
   const starLv = catalog ? levelInput(starIn, 1, catalog.maxStar) : undefined
   const widgetLv = catalog ? levelInput(widgetIn, 0, catalog.maxWidget) : undefined
   const joinerLv = levelInput(joinerLvIn, 1, 5)
   const levelsOk =
-    joinerLv !== undefined && (starIn.trim() === "" || starLv !== undefined) && (widgetIn.trim() === "" || widgetLv !== undefined)
+    joinerLv !== undefined &&
+    (useMine || ((starIn.trim() === "" || starLv !== undefined) && (widgetIn.trim() === "" || widgetLv !== undefined)))
 
   // Quitter le module arrête une recherche en cours.
   useEffect(
@@ -353,12 +365,15 @@ export function BattleSimModule() {
       const usable = availableHeroes(catalog, gen, excluded)
       const pool = joinerCandidates(catalog, usable)
       const levels = { star: starLv, widget: widgetLv }
+      // Leader : les héros renseignés (à leurs niveaux), sinon les héros disponibles aux niveaux choisis ici.
+      const leaders = useMine ? catalog.heroes.filter((h) => roster[h.name]) : usable
+      const levelsOf = (name: string) => (useMine && roster[name] ? roster[name] : levels)
       const counted = catalog.joinersCounted
       const shortSize = Math.min(JOINER_SHORTLIST, pool.length)
       setRallyDone(0)
       setRallyTotal(
         1 +
-          realHeroes.reduce((n, h) => n + heroCandidates(catalog, h, [], usable).length, 0) +
+          realHeroes.reduce((n, h) => n + heroCandidates(catalog, h, [], leaders).length, 0) +
           1 +
           pool.length +
           shortSize * Math.max(0, counted - 1) +
@@ -371,8 +386,8 @@ export function BattleSimModule() {
       let bestRes = await step(withHeroes(req, heroes, QUICK_RUNS))
       for (let i = 0; i < heroes.length; i++) {
         const taken = heroes.map(heroName)
-        for (const cand of heroCandidates(catalog, heroes[i], taken, usable)) {
-          const trial = fix(heroes.map((h, j) => (j === i ? swapHero(h, cand, levels) : h)))
+        for (const cand of heroCandidates(catalog, heroes[i], taken, leaders)) {
+          const trial = fix(heroes.map((h, j) => (j === i ? swapHero(h, cand, levelsOf(cand.name)) : h)))
           const r = await step(withHeroes(req, trial, QUICK_RUNS))
           if (better(r, bestRes)) {
             bestRes = r
@@ -613,6 +628,31 @@ export function BattleSimModule() {
           <CardContent className="space-y-3 px-4">
             <p className="text-sm leading-relaxed text-muted-foreground">{T.rallyIntro(rallyResult?.counted ?? 4)}</p>
             {catalogError && <p className="text-sm text-muted-foreground">{catalogError}</p>}
+            <div className="space-y-2 rounded-lg border border-border/50 p-3">
+              {useMine ? (
+                <>
+                  <div className="flex -space-x-2">
+                    {Object.keys(roster)
+                      .slice(0, 8)
+                      .map((n) => (
+                        <HeroAvatar key={n} name={n} size={28} className="ring-2 ring-card" />
+                      ))}
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{HT.simUsing(ownedCount(roster))}</p>
+                </>
+              ) : (
+                <p className="text-xs leading-relaxed text-muted-foreground">{HT.simEmpty}</p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => openSettingsSection("heroes")}
+                disabled={searching}
+                className="h-10 w-full"
+              >
+                {HT.simButton}
+              </Button>
+            </div>
             {catalog && !rallyRunning && (
               <div className="space-y-3 rounded-lg border border-border/50 p-3">
                 <label className="flex items-center justify-between gap-3 text-sm">
@@ -631,12 +671,13 @@ export function BattleSimModule() {
                   </select>
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ["rally-star", T.rallyStar, starIn, setStarIn, "="],
-                      ["rally-widget", T.rallyWidget, widgetIn, setWidgetIn, "="],
-                      ["rally-joiner-lv", T.rallyJoinerLv, joinerLvIn, setJoinerLvIn, "1–5"],
-                    ] as const
+                  {(useMine
+                    ? ([["rally-joiner-lv", T.rallyJoinerLv, joinerLvIn, setJoinerLvIn, "1–5"]] as const)
+                    : ([
+                        ["rally-star", T.rallyStar, starIn, setStarIn, "="],
+                        ["rally-widget", T.rallyWidget, widgetIn, setWidgetIn, "="],
+                        ["rally-joiner-lv", T.rallyJoinerLv, joinerLvIn, setJoinerLvIn, "1–5"],
+                      ] as const)
                   ).map(([id, label, value, set, hint]) => (
                     <label key={id} className="space-y-1">
                       <span className="block text-xs text-muted-foreground">{label}</span>
@@ -651,10 +692,10 @@ export function BattleSimModule() {
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground">{T.rallySame2}</p>
+                {!useMine && <p className="text-xs text-muted-foreground">{T.rallySame2}</p>}
                 {!levelsOk && <p className="text-xs text-destructive">{T.rallyLevelsBad(catalog.maxStar, catalog.maxWidget)}</p>}
                 <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">{T.rallyOwned}</p>
+                  <p className="text-xs text-muted-foreground">{useMine ? T.rallyJoinersOwned : T.rallyOwned}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {catalog.heroes
                       .filter((h) => h.generation <= gen && h.rarity !== "rare")
@@ -669,10 +710,11 @@ export function BattleSimModule() {
                             onClick={() => setExcluded((x) => (off ? x.filter((n) => n !== h.name) : [...x, h.name]))}
                             className={
                               off
-                                ? "rounded-full border border-border/50 px-2.5 py-1 text-xs text-muted-foreground line-through"
-                                : "rounded-full border border-primary/60 bg-primary/10 px-2.5 py-1 text-xs"
+                                ? "flex items-center gap-1.5 rounded-full border border-border/50 py-0.5 pl-0.5 pr-2.5 text-xs text-muted-foreground line-through opacity-60"
+                                : "flex items-center gap-1.5 rounded-full border border-primary/60 bg-primary/10 py-0.5 pl-0.5 pr-2.5 text-xs"
                             }
                           >
+                            <HeroAvatar name={h.name} size={22} className="rounded-full" />
                             {h.name}
                           </button>
                         )
@@ -711,16 +753,20 @@ export function BattleSimModule() {
               <div className="space-y-3 border-t border-border/50 pt-3">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyHeroes}</p>
-                  <Row label={T.rallyBest} value={rallyResult.heroes.join(" · ")} />
-                  <Row label={T.rallyNow} value={rallyResult.realHeroes.join(" · ")} />
+                  <p className="text-xs text-muted-foreground">{T.rallyBest}</p>
+                  <HeroStrip names={rallyResult.heroes} />
+                  <p className="pt-1 text-xs text-muted-foreground">{T.rallyNow}</p>
+                  <HeroStrip names={rallyResult.realHeroes} size={32} />
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyJoiners(rallyResult.counted)}</p>
-                  <Row label={T.rallyBest} value={rallyResult.joiners.map((j) => j.hero).join(" · ") || "—"} />
+                  <p className="text-xs text-muted-foreground">{T.rallyBest}</p>
+                  <HeroStrip names={rallyResult.joiners.map((j) => j.hero)} />
                   {rallyResult.joiners.length < rallyResult.counted && rallyResult.best !== rallyResult.real && (
                     <p className="text-xs text-muted-foreground">{T.rallyFree(rallyResult.counted - rallyResult.joiners.length)}</p>
                   )}
-                  <Row label={T.rallyNow} value={rallyResult.realJoiners.map((j) => j.hero).join(" · ") || "—"} />
+                  <p className="pt-1 text-xs text-muted-foreground">{T.rallyNow}</p>
+                  <HeroStrip names={rallyResult.realJoiners.map((j) => j.hero)} size={32} />
                 </div>
                 {resultRows(rallyResult.best, T.optConfirmed)}
                 <p className="text-sm leading-relaxed">

@@ -301,7 +301,7 @@ function ImportPanel({ busy, setBusy, setMessage, fail, onClose }: PanelProps & 
   }
 
   const summary = data ? summarize(data) : null
-  const line = summary ? b.summary(summary.templates, summary.folders, summary.macros, summary.leaders) : ""
+  const line = summary ? b.summary(summary.templates, summary.folders, summary.macros, summary.leaders, summary.heroes) : ""
 
   return (
     <div className="space-y-4">

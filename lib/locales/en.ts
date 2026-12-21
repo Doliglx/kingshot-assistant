@@ -99,11 +99,12 @@ export const en: AppText = {
     locked: "This backup is encrypted.",
     unlock: "Unlock",
     found: "This backup holds",
-    summary: (t, f, m, l) =>
+    summary: (t, f, m, l, h) =>
       [
         t > 0 && `${t} Text Art template${t === 1 ? "" : "s"}${f > 0 ? ` in ${f} folder${f === 1 ? "" : "s"}` : ""}`,
         m > 0 && `${m} macro${m === 1 ? "" : "s"}`,
         l > 0 && `${l} rally leader${l === 1 ? "" : "s"}`,
+        h > 0 && `${h} hero${h === 1 ? "" : "es"}`,
       ]
         .filter(Boolean)
         .join(" · "),

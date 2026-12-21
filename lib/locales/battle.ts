@@ -58,6 +58,7 @@ export interface BattleText {
   rallySame2: string
   rallyLevelsBad: (maxStar: number, maxWidget: number) => string
   rallyOwned: string
+  rallyJoinersOwned: string
   rallyCaveat: string
   caveat: string
 }
@@ -118,6 +119,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     rallySame2: "For replacement heroes. Stars and widget left empty = same as the replaced hero.",
     rallyLevelsBad: (s, w) => `Stars 1 to ${s}, widget 0 to ${w}, joiner skill 1 to 5. Leave stars and widget empty to keep the replaced hero's level.`,
     rallyOwned: "Heroes available (tap to remove one nobody in the rally has):",
+    rallyJoinersOwned: "Joiners available in your alliance (tap to remove one nobody has):",
     rallyFree: (n) => `${n === 1 ? "1 slot" : `${n} slots`}: no tested joiner adds anything more in the simulator (for example a duplicate that does not stack).`,
     rallyCaveat:
       "A replacement hero keeps the gear of the hero it replaces, with the stars and widget level chosen above (or the replaced hero's). Joiner skills use the level chosen above. When attacking, a widget that only works on defense counts as 0 for every hero compared. Bonuses already included in the report's stats (probably including the original heroes' active widgets) still count, so a replacement can be slightly overestimated. Check that these heroes are really available.",
@@ -179,6 +181,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     rallySame2: "Pour les héros remplaçants. Étoiles et arme vides = comme le héros remplacé.",
     rallyLevelsBad: (s, w) => `Étoiles de 1 à ${s}, arme de 0 à ${w}, compétence de joiner de 1 à 5. Laisse étoiles et arme vides pour garder le niveau du héros remplacé.`,
     rallyOwned: "Héros disponibles (touche pour retirer un héros que personne du rally n'a) :",
+    rallyJoinersOwned: "Joiners disponibles dans ton alliance (touche pour retirer un héros que personne n'a) :",
     rallyFree: (n) => `${n === 1 ? "1 place" : `${n} places`} : aucun joiner testé n'apporte plus dans le simulateur (par exemple un double qui ne se cumule pas).`,
     rallyCaveat:
       "Un héros remplaçant garde l'équipement du héros qu'il remplace, avec les étoiles et le niveau d'arme choisis plus haut (ou ceux du héros remplacé). Les compétences de joiner utilisent le niveau choisi plus haut. En attaque, une arme qui n'agit qu'en défense est comptée à 0, pour tous les héros comparés. Les bonus déjà inclus dans les stats du rapport (dont, probablement, les armes actives des héros d'origine) restent comptés : un remplacement peut être un peu surestimé. Vérifie que ces héros sont bien disponibles.",
