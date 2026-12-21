@@ -23,6 +23,7 @@ export interface BattleText {
   lossesDealt: string
   lossesTaken: string
   composition: string
+  defenderTroops: string
   manualTitle: string
   manualHint: string
   sum: (n: number) => string
@@ -83,6 +84,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     lossesDealt: "Losses dealt (avg.)",
     lossesTaken: "Losses taken (avg.)",
     composition: "Attacker's troops",
+    defenderTroops: "Defender troops",
     manualTitle: "Try a troop mix",
     manualHint: "Same total, same heroes. Inside each type, the report's tiers and TG are kept.",
     sum: (n) => `Total: ${n} %`,
@@ -145,6 +147,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     lossesDealt: "Pertes infligées (moy.)",
     lossesTaken: "Pertes subies (moy.)",
     composition: "Troupes de l'attaquant",
+    defenderTroops: "Troupes du défenseur",
     manualTitle: "Tester une répartition",
     manualHint: "Même total, mêmes héros. Dans chaque type, les tiers et TG du rapport sont gardés.",
     sum: (n) => `Total : ${n} %`,

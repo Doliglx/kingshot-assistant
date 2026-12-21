@@ -72,6 +72,29 @@ export function typeTotals(request: Rec): Mix {
 
 export const totalOf = (m: Mix): number => m.infantry + m.cavalry + m.archer
 
+export interface TroopRow {
+  tier: number
+  tg: number
+  count: number
+}
+
+/** Les lignes de troupes d'un camp pour un type, du plus haut tier / TG au plus bas. */
+export function troopRows(request: Rec, sideName: "attacker" | "defender", type: TroopType): TroopRow[] {
+  return arr(obj(request[sideName]).troops)
+    .map(obj)
+    .filter((r) => r.type === type)
+    .map((r) => ({ tier: num(r.tier) ?? 0, tg: num(r.tg) ?? 0, count: num(r.count) ?? 0 }))
+    .filter((r) => r.count > 0)
+    .sort((a, b) => b.tier - a.tier || b.tg - a.tg)
+}
+
+/** Effectif de chaque type d'un camp. */
+export function sideTotals(request: Rec, sideName: "attacker" | "defender"): Mix {
+  const t: Mix = { infantry: 0, cavalry: 0, archer: 0 }
+  for (const k of TROOP_TYPES) t[k] = troopRows(request, sideName, k).reduce((s, r) => s + r.count, 0)
+  return t
+}
+
 /** Les types présents dans l'armée (on ne peut pas créer un type absent du rapport). */
 export const typesIn = (t: Mix): TroopType[] => TROOP_TYPES.filter((k) => t[k] > 0)
 

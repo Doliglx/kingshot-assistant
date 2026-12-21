@@ -42,6 +42,8 @@ import {
   totalOf,
   typeTotals,
   typesIn,
+  troopRows,
+  sideTotals,
   type Mix,
   type SimResult,
   type SimCatalog,
@@ -51,6 +53,7 @@ import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { BATTLE_TEXT } from "@/lib/locales/battle"
 import { HEROES_TEXT } from "@/lib/locales/heroes"
 import { HeroAvatar, HeroStrip } from "@/components/hero-avatar"
+import { TroopIcon } from "@/components/troop-icon"
 import { useRoster } from "@/components/hero-roster-panel"
 import { ownedCount, rosterGeneration } from "@/lib/hero-roster"
 import { openSettingsSection } from "@/lib/nav-intent"
@@ -450,6 +453,8 @@ export function BattleSimModule() {
   }
 
   const total = base ? totalOf(base.totals) : 0
+  /** Le plus haut tier d'un type dans l'armée de l'attaquant (pour son icône). */
+  const topTier = (k: TroopType): number => (base ? troopRows(base.request, "attacker", k)[0]?.tier ?? 10 : 10)
   const gridSize = base ? gridMixes(0.2, typesIn(base.totals)).length : 0
 
   const resultRows = (r: SimResult, title: string): ReactNode => (
@@ -510,14 +515,10 @@ export function BattleSimModule() {
             )}
             {resultRows(base.result, T.simFight(base.result.runs ?? QUICK_RUNS))}
             <div className="space-y-1 border-t border-border/50 pt-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.composition}</p>
-              {TROOP_TYPES.map((k) => (
-                <Row
-                  key={k}
-                  label={T.troop[k]}
-                  value={`${fmt(base.totals[k], locale)} · ${total > 0 ? pct(base.totals[k] / total) : 0} %`}
-                />
-              ))}
+              <ArmyBlock request={base.request} side="attacker" title={T.composition} labels={T.troop} locale={locale} />
+            </div>
+            <div className="space-y-2 border-t border-border/50 pt-3">
+              <ArmyBlock request={base.request} side="defender" title={T.defenderTroops} labels={T.troop} locale={locale} />
             </div>
           </CardContent>
         </Card>
@@ -533,7 +534,10 @@ export function BattleSimModule() {
             <div className="grid grid-cols-3 gap-2">
               {TROOP_TYPES.map((k) => (
                 <label key={k} className="space-y-1">
-                  <span className="block text-xs text-muted-foreground">{T.troop[k]} %</span>
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <TroopIcon type={k} tier={topTier(k)} size={22} className={base.totals[k] <= 0 ? "opacity-40 grayscale" : ""} />
+                    {T.troop[k]} %
+                  </span>
                   <Input
                     inputMode="numeric"
                     value={percents[k]}
@@ -598,7 +602,11 @@ export function BattleSimModule() {
                   {pct(optResult.best.mix.infantry)} / {pct(optResult.best.mix.cavalry)} / {pct(optResult.best.mix.archer)}
                 </p>
                 {TROOP_TYPES.map((k) => (
-                  <Row key={k} label={T.troop[k]} value={fmt(Math.round(total * optResult.best.mix[k]), locale)} />
+                  <div key={k} className="flex items-center gap-2 text-sm">
+                    <TroopIcon type={k} tier={topTier(k)} size={28} />
+                    <span className="flex-1 text-muted-foreground">{T.troop[k]}</span>
+                    <span className="font-semibold tabular-nums">{fmt(Math.round(total * optResult.best.mix[k]), locale)}</span>
+                  </div>
                 ))}
                 {resultRows(optResult.best.result, T.optConfirmed)}
                 <p className="text-sm leading-relaxed">
@@ -790,6 +798,56 @@ function gainText(best: SimResult, real: SimResult, locale: string): string {
   if (best.defenderLost === null || real.defenderLost === null || real.defenderLost <= 0) return "—"
   const g = ((best.defenderLost - real.defenderLost) / real.defenderLost) * 100
   return `${g >= 0 ? "+" : ""}${fmt(g, locale, 1)} %`
+}
+
+/** Les troupes d'un camp : une icône par type (au plus haut tier), puis le détail tier / TG. */
+function ArmyBlock({
+  request,
+  side,
+  title,
+  labels,
+  locale,
+}: {
+  request: Record<string, unknown>
+  side: "attacker" | "defender"
+  title: string
+  labels: Record<TroopType, string>
+  locale: string
+}) {
+  const totals = sideTotals(request, side)
+  const sum = totalOf(totals)
+  const types = TROOP_TYPES.filter((k) => totals[k] > 0)
+  if (types.length === 0) return null
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">{title}</p>
+      {types.map((k) => {
+        const rows = troopRows(request, side, k)
+        return (
+          <div key={k} className="rounded-lg border border-border/50 p-2" data-army={`${side}-${k}`}>
+            <div className="flex items-center gap-2">
+              <TroopIcon type={k} tier={rows[0]?.tier ?? 10} size={36} />
+              <span className="flex-1 text-sm font-semibold">{labels[k]}</span>
+              <span className="text-sm font-semibold tabular-nums">
+                {fmt(totals[k], locale)} · {sum > 0 ? pct(totals[k] / sum) : 0} %
+              </span>
+            </div>
+            <div className="mt-1 space-y-0.5 pl-11">
+              {rows.map((r, i) => (
+                <div key={i} className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <TroopIcon type={k} tier={r.tier} size={20} />
+                  <span className="flex-1">
+                    T{r.tier} · TG{r.tg}
+                  </span>
+                  <span className="tabular-nums">{fmt(r.count, locale)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
