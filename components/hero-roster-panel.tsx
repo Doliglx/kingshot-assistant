@@ -7,6 +7,7 @@ import { Shield } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Panel } from "@/components/screens/parts"
 import { HeroAvatar } from "@/components/hero-avatar"
+import { HeroSkills } from "@/components/skill-icon"
 import { useSettings } from "@/components/app-settings"
 import { HEROES_TEXT } from "@/lib/locales/heroes"
 import { MAX_STAR, MAX_WIDGET, ROSTER_EVENT, SORTED_HEROES, loadRoster, ownedCount, saveRoster, type Roster } from "@/lib/hero-roster"
@@ -124,6 +125,7 @@ export function HeroRosterPanel() {
                           <span className="block truncate text-xs text-muted-foreground">
                             {H.troop[h.troop]} · {h.widget ? H.widgetScope(h.widget.scope, h.widget.stat) : H.noWidget}
                           </span>
+                          <HeroSkills name={h.name} size={18} className={cn("mt-1 justify-start", lv ? "" : "opacity-50")} />
                         </span>
                       </button>
                       {lv && (

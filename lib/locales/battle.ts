@@ -62,6 +62,20 @@ export interface BattleText {
   rallyJoinersOwned: string
   rallyCaveat: string
   caveat: string
+  bestTitle: string
+  bestIntro: (calls: number) => string
+  bestPhase: { heroes: string; joiners: string; team: string; mix: string; confirm: string }
+  bestRatio: string
+  bestCached: (when: string) => string
+  bestVsReal: (gain: string) => string
+  bestSame: string
+  bestCaveat: string
+  optionsTitle: string
+  optionsShow: string
+  optionsHide: string
+  rerun: string
+  restart: string
+  catalogNeeded: string
 }
 
 export const BATTLE_TEXT: Record<Lang, BattleText> = {
@@ -127,6 +141,22 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
       "A replacement hero keeps the gear of the hero it replaces, with the stars and widget level chosen above (or the replaced hero's). Joiner skills use the level chosen above. When attacking, a widget that only works on defense counts as 0 for every hero compared. Bonuses already included in the report's stats (probably including the original heroes' active widgets) still count, so a replacement can be slightly overestimated. Check that these heroes are really available.",
     caveat:
       "Indicative results: the site's model estimates stats above TG 5 and runs high on rally losses. The joiners' troops are assumed available.",
+    bestTitle: "Best setup",
+    bestIntro: (n) =>
+      `Worked out as soon as a report is loaded: leader heroes, then joiners (rallies), then the troop ratio. About ${n} simulations (about ${Math.ceil((n * 1.05) / 60)} min, the API allows one per second); each one counts in your daily request quota. The result is kept 24 h for this report.`,
+    bestPhase: { heroes: "Leader heroes", joiners: "Joiners one by one", team: "Joiner team", mix: "Troop ratio", confirm: "Check over 1,000 fights" },
+    bestRatio: "Troop ratio",
+    bestCached: (when) => `Result kept from ${when}, no new request.`,
+    bestVsReal: (gain) => `${gain} enemy losses compared with the report as it was (heroes, joiners and ratio; 1,000 fights each).`,
+    bestSame: "The report's setup is already the best tested.",
+    bestCaveat:
+      "Indicative: a replacement hero keeps the gear of the one it replaces; defense-only widgets count as 0 when attacking; bonuses already in the report's stats still count, so a change can be slightly overestimated. Troop counts keep the report's total and its tier / TG mix.",
+    optionsTitle: "Search options",
+    optionsShow: "Options",
+    optionsHide: "Hide options",
+    rerun: "Search again with these options",
+    restart: "Search again",
+    catalogNeeded: "The simulator's hero list could not be read.",
   },
   fr: {
     reportTitle: "Rapport de combat",
@@ -190,5 +220,21 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
       "Un héros remplaçant garde l'équipement du héros qu'il remplace, avec les étoiles et le niveau d'arme choisis plus haut (ou ceux du héros remplacé). Les compétences de joiner utilisent le niveau choisi plus haut. En attaque, une arme qui n'agit qu'en défense est comptée à 0, pour tous les héros comparés. Les bonus déjà inclus dans les stats du rapport (dont, probablement, les armes actives des héros d'origine) restent comptés : un remplacement peut être un peu surestimé. Vérifie que ces héros sont bien disponibles.",
     caveat:
       "Résultats indicatifs : le modèle du site estime les stats au-delà de TG 5 et surestime les pertes des rallies. Les troupes des joueurs du rally sont supposées disponibles.",
+    bestTitle: "Meilleure configuration",
+    bestIntro: (n) =>
+      `Calculée dès l'import du rapport : héros du leader, puis joiners (ralliement), puis répartition des troupes. Environ ${n} simulations (environ ${Math.ceil((n * 1.05) / 60)} min, l'API en accepte une par seconde) ; chacune compte dans ton quota quotidien. Le résultat est gardé 24 h pour ce rapport.`,
+    bestPhase: { heroes: "Héros du leader", joiners: "Joiners un par un", team: "Équipe de joiners", mix: "Répartition des troupes", confirm: "Vérification sur 1 000 combats" },
+    bestRatio: "Répartition des troupes",
+    bestCached: (when) => `Résultat gardé du ${when}, sans nouvelle requête.`,
+    bestVsReal: (gain) => `${gain} de pertes infligées par rapport au rapport tel quel (héros, joiners et répartition ; 1 000 combats chacun).`,
+    bestSame: "La configuration du rapport est déjà la meilleure testée.",
+    bestCaveat:
+      "Indicatif : un héros remplaçant garde l'équipement de celui qu'il remplace ; une arme qui n'agit qu'en défense compte 0 en attaque ; les bonus déjà inclus dans les stats du rapport restent comptés, donc un changement peut être un peu surestimé. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
+    optionsTitle: "Options de la recherche",
+    optionsShow: "Options",
+    optionsHide: "Masquer les options",
+    rerun: "Relancer avec ces options",
+    restart: "Relancer",
+    catalogNeeded: "La liste des héros du simulateur n'a pas pu être lue.",
   },
 }

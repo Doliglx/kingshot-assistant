@@ -1,7 +1,8 @@
 "use client"
 
 // Module « Simulateur de combat » : rejoue un rapport partagé dans le chat avec le simulateur
-// jeablist (Premium), teste une répartition de troupes, et cherche la meilleure.
+// jeablist (Premium) et cherche aussitôt la meilleure configuration (héros du leader, joiners,
+// répartition des troupes). Une répartition peut aussi être testée à la main.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,45 +11,32 @@ import { Button } from "@/components/ui/button"
 import { useSettings } from "@/components/app-settings"
 import { fmt } from "@/components/screens/parts"
 import { useToken } from "@/lib/jeablist/hooks"
-import { loadResource } from "@/lib/jeablist/cache"
+import { loadResource, peekResource } from "@/lib/jeablist/cache"
 import { ApiError, type ApiErrorKind } from "@/lib/jeablist/api"
 import { fetchSimCatalog, simulateBattle, simulateReport } from "@/lib/jeablist/service"
 import {
   TROOP_TYPES,
   applyMix,
-  better,
+  availableHeroes,
   cleanMailId,
   extractRequest,
-  gridMixes,
-  attackWidgets,
-  availableHeroes,
-  heroCandidates,
-  levelInput,
-  reportGeneration,
-  heroName,
   isRally,
-  joinerCandidates,
-  joinersOf,
-  leaderHeroes,
-  parseCatalog,
-  swapHero,
-  withHeroes,
-  withJoiners,
+  levelInput,
   mixFromPercents,
   mixOf,
-  nearMixes,
+  parseCatalog,
   parseSimResult,
-  sameMix,
-  totalOf,
-  typeTotals,
-  typesIn,
-  troopRows,
+  reportGeneration,
   sideTotals,
+  totalOf,
+  troopRows,
+  typeTotals,
   type Mix,
-  type SimResult,
   type SimCatalog,
+  type SimResult,
   type TroopType,
 } from "@/lib/battle-logic"
+import { QUICK_RUNS, estimateCalls, findBest, mixCounts, type BestConfig, type SearchOptions, type SearchPhase } from "@/lib/battle-search"
 import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { BATTLE_TEXT } from "@/lib/locales/battle"
 import { HEROES_TEXT } from "@/lib/locales/heroes"
@@ -60,17 +48,9 @@ import { openSettingsSection } from "@/lib/nav-intent"
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
-/** Joiners gardés après le test un par un, pour composer l'équipe. */
-const JOINER_SHORTLIST = 6
-/** Répartitions vérifiées sur 1 000 combats à la fin de la recherche. */
-const FINALISTS = 2
-/** Estimation des étapes après la grille (affinages et vérification), pour la barre de progression. */
-const OPT_EXTRA = 12 + FINALISTS + 1
 /** Espacement des départs : 60 / min jusqu'à 100 combats, 12 / min au-delà (limites de l'API), avec une petite marge. */
 const GAP_MS = 1020
 const DEEP_GAP_MS = 5100
-const QUICK_RUNS = 100
-const DEEP_RUNS = 1000
 
 interface Base {
   mailId: string
@@ -84,36 +64,26 @@ interface Tried {
   result: SimResult
 }
 
-type Joiner = { hero: string; level: number }
-
-interface RallyOptimum {
-  heroes: string[]
-  joiners: Joiner[]
-  best: SimResult
-  real: SimResult
-  realHeroes: string[]
-  realJoiners: Joiner[]
-  counted: number
-}
-
-interface Optimum {
-  best: Tried
-  real: SimResult
-}
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pct = (x: number) => Math.round(x * 100)
 const kindOf = (e: unknown): ApiErrorKind => (e instanceof ApiError ? e.kind : "network")
+
+/** Empreinte courte d'un texte (clé de cache des options de recherche). */
+function hashText(s: string): string {
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
+  return h.toString(36)
+}
 
 export function BattleSimModule() {
   const { lang, locale } = useSettings()
   const token = useToken()
   const T = BATTLE_TEXT[lang]
   const HT = HEROES_TEXT[lang]
+  const E = SCREEN_TEXT[lang].home.errors
   const roster = useRoster()
   // Héros renseignés dans Réglages : ils remplacent les réglages génériques pour le leader.
   const useMine = ownedCount(roster) > 0
-  const E = SCREEN_TEXT[lang].home.errors
 
   const [mailInput, setMailInput] = useState("")
   const [inputError, setInputError] = useState<string | null>(null)
@@ -126,23 +96,6 @@ export function BattleSimModule() {
   const [manualBusy, setManualBusy] = useState(false)
   const [manualError, setManualError] = useState<string | null>(null)
 
-  const [optRunning, setOptRunning] = useState(false)
-  const [optPhase, setOptPhase] = useState<1 | 2 | 3 | 4>(1)
-  const [optDone, setOptDone] = useState(0)
-  const [optTotal, setOptTotal] = useState(0)
-  const [optResult, setOptResult] = useState<Optimum | null>(null)
-  const [optMessage, setOptMessage] = useState<string | null>(null)
-  const stopRef = useRef(false)
-  const pacerRef = useRef({ next: 0, nextDeep: 0 })
-  const memoRef = useRef(new Map<string, SimResult>())
-
-  const [rallyRunning, setRallyRunning] = useState(false)
-  const [rallyPhase, setRallyPhase] = useState<"heroes" | "solo" | "team" | "confirm">("heroes")
-  const [rallyDone, setRallyDone] = useState(0)
-  const [rallyTotal, setRallyTotal] = useState(0)
-  const [rallyResult, setRallyResult] = useState<RallyOptimum | null>(null)
-  const [rallyMessage, setRallyMessage] = useState<string | null>(null)
-  const searching = optRunning || rallyRunning
   const [catalog, setCatalog] = useState<SimCatalog | null>(null)
   const [catalogError, setCatalogError] = useState<string | null>(null)
   const [genInput, setGenInput] = useState<number | null>(null)
@@ -150,23 +103,49 @@ export function BattleSimModule() {
   const [starIn, setStarIn] = useState("")
   const [widgetIn, setWidgetIn] = useState("")
   const [joinerLvIn, setJoinerLvIn] = useState("5")
-  const rally = base !== null && isRally(base.request)
+  const [showOptions, setShowOptions] = useState(false)
 
-  // Le catalogue (héros, générations, limites) est lu une fois par semaine, à l'ouverture d'un rapport de ralliement.
+  const [running, setRunning] = useState(false)
+  const [phase, setPhase] = useState<SearchPhase>("heroes")
+  const [done, setDone] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [best, setBest] = useState<{ config: BestConfig; at: number; cached: boolean } | null>(null)
+  const [bestMessage, setBestMessage] = useState<string | null>(null)
+
+  /** Faux une fois le module quitté. */
+  const aliveRef = useRef(true)
+  /** Numéro de la recherche en cours : l'arrêter le change, et ses appels encore en attente ne partent plus. */
+  const runRef = useRef(0)
+  const pacerRef = useRef({ next: 0, nextDeep: 0 })
+  const memoRef = useRef(new Map<string, SimResult>())
+  const autoRef = useRef<string | null>(null)
+
+  const errorText = (kind: ApiErrorKind): string => (kind === "not_found" ? T.notFound : E[kind])
+
+  // Le catalogue (héros, générations, limites) est lu une fois par semaine, dès qu'un rapport est ouvert.
   useEffect(() => {
-    if (!rally || !token || catalog) return
+    if (!base || !token || catalog) return
     let live = true
     void loadResource("sim-catalog", WEEK, async () => parseCatalog(await fetchSimCatalog(token))).then((loaded) => {
       if (!live) return
       if (loaded.value) setCatalog(loaded.value)
-      else setCatalogError(errorText(loaded.error ?? "http"))
+      else setCatalogError(`${T.catalogNeeded} ${errorText(loaded.error ?? "http")}`)
     })
     return () => {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rally, token, catalog])
+  }, [base, token, catalog])
 
+  // Quitter le module arrête une recherche en cours.
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  const rally = base !== null && isRally(base.request)
   const maxGen = catalog ? Math.max(1, ...catalog.heroes.map((h) => h.generation)) : 1
   const gen =
     genInput ??
@@ -178,26 +157,35 @@ export function BattleSimModule() {
     joinerLv !== undefined &&
     (useMine || ((starIn.trim() === "" || starLv !== undefined) && (widgetIn.trim() === "" || widgetLv !== undefined)))
 
-  // Quitter le module arrête une recherche en cours.
-  useEffect(
-    () => () => {
-      stopRef.current = true
-    },
-    []
-  )
+  const searchOptions = (): SearchOptions | null => {
+    if (!catalog || joinerLv === undefined || !levelsOk) return null
+    const usable = availableHeroes(catalog, gen, excluded)
+    const generic = { star: starLv, widget: widgetLv }
+    return {
+      // Leader : les héros renseignés (à leurs niveaux), sinon les héros disponibles aux niveaux choisis ici.
+      leaders: useMine ? catalog.heroes.filter((h) => roster[h.name]) : usable,
+      joinerPool: usable,
+      levelsOf: (name) => (useMine && roster[name] ? roster[name] : generic),
+      joinerLevel: joinerLv,
+    }
+  }
 
-  const errorText = (kind: ApiErrorKind): string => (kind === "not_found" ? T.notFound : E[kind])
+  /** Clé du résultat gardé : le rapport et toutes les options qui changent la recherche. */
+  const bestKey = (mailId: string) =>
+    `sim-best:${mailId}:${hashText(
+      JSON.stringify({ gen, excluded: [...excluded].sort(), joinerLv, starLv, widgetLv, roster: useMine ? roster : null })
+    )}`
 
   const setMixInputs = (m: Mix) =>
     setPercents({ infantry: String(pct(m.infantry)), cavalry: String(pct(m.cavalry)), archer: String(pct(m.archer)) })
 
   /** Une simulation ; sur 429 ou 503, attend le délai demandé puis recommence. */
-  const simulate = async (body: unknown, tk: string): Promise<SimResult> => {
+  const simulate = async (body: unknown, tk: string, stopped: () => boolean): Promise<SimResult> => {
     for (;;) {
       try {
         return parseSimResult(await simulateBattle(body, tk))
       } catch (e) {
-        if (e instanceof ApiError && (e.kind === "rate_limited" || e.kind === "busy") && !stopRef.current) {
+        if (e instanceof ApiError && (e.kind === "rate_limited" || e.kind === "busy") && !stopped()) {
           await sleep((e.retryAfterSec ?? 30) * 1000 + 500)
           continue
         }
@@ -211,7 +199,8 @@ export function BattleSimModule() {
    * au-delà de 100 combats) sans attendre la réponse précédente en plus. Une requête déjà
    * jouée n'est pas renvoyée : la même requête donne toujours le même résultat.
    */
-  const paced = async (body: Record<string, unknown>, tk: string): Promise<SimResult> => {
+  const paced = async (body: Record<string, unknown>, tk: string, run?: number): Promise<SimResult> => {
+    const stopped = () => !aliveRef.current || (run !== undefined && run !== runRef.current)
     const key = JSON.stringify(body)
     const hit = memoRef.current.get(key)
     if (hit) return hit
@@ -223,15 +212,66 @@ export function BattleSimModule() {
     p.next = at + GAP_MS
     if (deep) p.nextDeep = at + DEEP_GAP_MS
     if (at > now) await sleep(at - now)
-    if (stopRef.current) throw new Error("stopped")
-    const r = await simulate(body, tk)
+    if (stopped()) throw new Error("stopped")
+    const r = await simulate(body, tk, stopped)
     memoRef.current.set(key, r)
     return r
   }
 
+  /** Arrête la recherche ; les créneaux réservés par les appels jamais envoyés sont libérés. */
+  const stopSearch = () => {
+    runRef.current += 1
+    const now = Date.now()
+    const p = pacerRef.current
+    p.next = Math.min(p.next, now + GAP_MS)
+    p.nextDeep = Math.min(p.nextDeep, now + DEEP_GAP_MS)
+  }
+
+  /** Meilleure configuration : celle gardée pour ces options si elle existe, sinon une nouvelle recherche. */
+  const runBest = async (force: boolean) => {
+    if (!token || !base || !catalog || running) return
+    const opts = searchOptions()
+    if (!opts) return
+    const key = bestKey(base.mailId)
+    setBestMessage(null)
+    const kept = peekResource<BestConfig>(key)
+    if (!force && kept && Date.now() - kept.at < DAY) {
+      setBest({ config: kept.value, at: kept.at, cached: true })
+      return
+    }
+    const run = ++runRef.current
+    setRunning(true)
+    setBest(null)
+    setDone(0)
+    setTotal(estimateCalls(base.request, catalog, opts))
+    try {
+      const config = await findBest(base.request, catalog, opts, {
+        sim: (b) => paced(b, token, run),
+        progress: (p, d, t) => {
+          setPhase(p)
+          setDone(d)
+          setTotal(t)
+        },
+      })
+      const saved = await loadResource(key, DAY, async () => config, true)
+      setBest({ config, at: saved.at ?? Date.now(), cached: false })
+    } catch (e) {
+      setBestMessage(e instanceof Error && e.message === "stopped" ? T.optStopped : errorText(kindOf(e)))
+    }
+    setRunning(false)
+  }
+
+  // Dès qu'un rapport et le catalogue sont là, la recherche part toute seule (une fois par rapport).
+  useEffect(() => {
+    if (!base || !catalog || !token || autoRef.current === base.mailId) return
+    autoRef.current = base.mailId
+    void runBest(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, catalog, token])
+
   const loadReport = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (!token || busy || searching) return
+    if (!token || busy || running) return
     const id = cleanMailId(mailInput)
     if (id === null) {
       setInputError(T.invalidMail)
@@ -253,15 +293,15 @@ export function BattleSimModule() {
     }
     const totals = typeTotals(loaded.value.request)
     memoRef.current.clear()
+    autoRef.current = null
     setBase({ mailId: id, request: loaded.value.request, result: loaded.value.result, totals })
     setMixInputs(mixOf(totals))
     setManual(null)
     setManualError(null)
-    setOptResult(null)
-    setOptMessage(null)
-    setRallyResult(null)
-    setRallyMessage(null)
-    setGenInput(null)
+    setBest(null)
+    setBestMessage(null)
+    // Un autre rapport repart de sa propre génération ; le même rapport garde les options choisies.
+    if (id !== base?.mailId) setGenInput(null)
   }
 
   const typedMix = mixFromPercents({
@@ -274,7 +314,7 @@ export function BattleSimModule() {
   const typedOk = !!typedMix && !!base && TROOP_TYPES.every((k) => typedMix[k] === 0 || base.totals[k] > 0)
 
   const runManual = async () => {
-    if (!token || !base || !typedMix || manualBusy || searching) return
+    if (!token || !base || !typedMix || manualBusy || running) return
     setManualBusy(true)
     setManualError(null)
     try {
@@ -286,176 +326,10 @@ export function BattleSimModule() {
     setManualBusy(false)
   }
 
-  const runOptimum = async () => {
-    if (!token || !base || searching) return
-    const types = typesIn(base.totals)
-    stopRef.current = false
-    setOptRunning(true)
-    setOptResult(null)
-    setOptMessage(null)
-    const tried: Tried[] = []
-    let done = 0
-    const tick = () => setOptDone(++done)
-    const top = (): Tried => tried.reduce((b, t) => (better(t.result, b.result) ? t : b), tried[0])
-    const pass = async (mixes: Mix[]) => {
-      for (const mix of mixes) {
-        if (tried.some((t) => sameMix(t.mix, mix))) continue
-        tried.push({ mix, result: await paced(applyMix(base.request, mix, QUICK_RUNS), token) })
-        tick()
-      }
-    }
-    // La répartition réelle sur 1 000 combats ne dépend pas de la recherche : elle part tout de suite.
-    const realMix = mixOf(base.totals)
-    const realP = paced(applyMix(base.request, realMix, DEEP_RUNS), token)
-    realP.catch(() => undefined)
-    try {
-      // 1. Grille à 20 %, puis 2. affinage à 10 % et 3. à 5 % autour du meilleur point.
-      const grid = gridMixes(0.2, types)
-      setOptPhase(1)
-      setOptDone(0)
-      setOptTotal(grid.length + OPT_EXTRA)
-      await pass(grid)
-      setOptPhase(2)
-      const near10 = nearMixes(top().mix, 0.1, 0.1, types)
-      setOptTotal(done + near10.length + 6 + FINALISTS + 1)
-      await pass(near10)
-      setOptPhase(3)
-      const near5 = nearMixes(top().mix, 0.05, 0.05, types)
-      setOptTotal(done + near5.length + FINALISTS + 1)
-      await pass(near5)
-      // 4. Les meilleures et la répartition réelle, sur 1 000 combats.
-      setOptPhase(4)
-      const ranked = [...tried].sort((a, b) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0))
-      const finalists = ranked.slice(0, FINALISTS).map((t) => t.mix)
-      setOptTotal(done + finalists.length + 1)
-      const checked: Tried[] = []
-      for (const mix of finalists) {
-        checked.push({ mix, result: await paced(applyMix(base.request, mix, DEEP_RUNS), token) })
-        tick()
-      }
-      const real: Tried = { mix: realMix, result: await realP }
-      tick()
-      const best = checked.reduce<Tried>((b, t) => (better(t.result, b.result) ? t : b), checked[0])
-      setOptResult({ best: better(best.result, real.result) ? best : real, real: real.result })
-    } catch (e) {
-      setOptMessage(e instanceof Error && e.message === "stopped" ? T.optStopped : errorText(kindOf(e)))
-    }
-    setOptRunning(false)
-  }
-
-  const runRally = async () => {
-    if (!token || !base || !catalog || searching || !levelsOk || joinerLv === undefined) return
-    stopRef.current = false
-    setRallyRunning(true)
-    setRallyResult(null)
-    setRallyMessage(null)
-    let done = 0
-    const step = async (body: Record<string, unknown>): Promise<SimResult> => {
-      const r = await paced(body, token)
-      setRallyDone(++done)
-      return r
-    }
-    // Une arme défensive ne joue pas en attaque : elle est mise à 0 pour tous les héros comparés.
-    const fix = (hs: Record<string, unknown>[]) => attackWidgets(hs, catalog)
-    const req = base.request
-    const realHeroes = fix(leaderHeroes(req))
-    const realJoiners = joinersOf(req)
-    // Le rapport sur 1 000 combats ne dépend pas de la recherche : il part tout de suite.
-    const realP = paced(withJoiners(withHeroes(req, realHeroes, DEEP_RUNS), realJoiners, DEEP_RUNS), token)
-    realP.catch(() => undefined)
-    try {
-      // Seuls les héros des générations débloquées et non exclus par le joueur sont essayés.
-      const usable = availableHeroes(catalog, gen, excluded)
-      const pool = joinerCandidates(catalog, usable)
-      const levels = { star: starLv, widget: widgetLv }
-      // Leader : les héros renseignés (à leurs niveaux), sinon les héros disponibles aux niveaux choisis ici.
-      const leaders = useMine ? catalog.heroes.filter((h) => roster[h.name]) : usable
-      const levelsOf = (name: string) => (useMine && roster[name] ? roster[name] : levels)
-      const counted = catalog.joinersCounted
-      const shortSize = Math.min(JOINER_SHORTLIST, pool.length)
-      setRallyDone(0)
-      setRallyTotal(
-        1 +
-          realHeroes.reduce((n, h) => n + heroCandidates(catalog, h, [], leaders).length, 0) +
-          1 +
-          pool.length +
-          shortSize * Math.max(0, counted - 1) +
-          2
-      )
-
-      // 1. Héros du leader : chaque place à son tour, les autres fixées.
-      setRallyPhase("heroes")
-      let heroes = realHeroes
-      let bestRes = await step(withHeroes(req, heroes, QUICK_RUNS))
-      for (let i = 0; i < heroes.length; i++) {
-        const taken = heroes.map(heroName)
-        for (const cand of heroCandidates(catalog, heroes[i], taken, leaders)) {
-          const trial = fix(heroes.map((h, j) => (j === i ? swapHero(h, cand, levelsOf(cand.name)) : h)))
-          const r = await step(withHeroes(req, trial, QUICK_RUNS))
-          if (better(r, bestRes)) {
-            bestRes = r
-            heroes = trial
-          }
-        }
-      }
-      const reqHeroes = withHeroes(req, heroes, QUICK_RUNS)
-
-      // 2. Sans joiner, puis chaque joiner seul : c'est aussi le premier tour de l'équipe.
-      setRallyPhase("solo")
-      const none = await step(withJoiners(reqHeroes, [], QUICK_RUNS))
-      const solo: { hero: string; result: SimResult }[] = []
-      for (const cand of pool) {
-        solo.push({ hero: cand.name, result: await step(withJoiners(reqHeroes, [{ hero: cand.name, level: joinerLv }], QUICK_RUNS)) })
-      }
-      solo.sort((a, b) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0))
-      const shortlist = solo.slice(0, shortSize).map((x) => x.hero)
-
-      // 3. Équipe : on ajoute à chaque tour le joiner qui aide le plus (doublons permis).
-      // Un joiner n'est gardé que s'il améliore le résultat (un double qui ne se cumule pas est écarté).
-      setRallyPhase("team")
-      let team: Joiner[] = []
-      let teamRes = none
-      if (solo.length > 0 && better(solo[0].result, none)) {
-        team = [{ hero: solo[0].hero, level: joinerLv }]
-        teamRes = solo[0].result
-        for (let k = 1; k < counted; k++) {
-          let pick: { team: Joiner[]; result: SimResult } | null = null
-          for (const hero of shortlist) {
-            const trial = [...team, { hero, level: joinerLv }]
-            const r = await step(withJoiners(reqHeroes, trial, QUICK_RUNS))
-            if (!pick || better(r, pick.result)) pick = { team: trial, result: r }
-          }
-          if (!pick || !better(pick.result, teamRes)) break
-          team = pick.team
-          teamRes = pick.result
-        }
-      }
-
-      // 4. Rapport contre meilleur choix, sur 1 000 combats.
-      setRallyPhase("confirm")
-      const best = await step(withJoiners(withHeroes(req, heroes, DEEP_RUNS), team, DEEP_RUNS))
-      const real = await realP
-      setRallyDone(++done)
-      const win = better(best, real)
-      setRallyResult({
-        heroes: (win ? heroes : realHeroes).map(heroName),
-        joiners: win ? team : realJoiners,
-        best: win ? best : real,
-        real,
-        realHeroes: realHeroes.map(heroName),
-        realJoiners,
-        counted,
-      })
-    } catch (e) {
-      setRallyMessage(e instanceof Error && e.message === "stopped" ? T.optStopped : errorText(kindOf(e)))
-    }
-    setRallyRunning(false)
-  }
-
-  const total = base ? totalOf(base.totals) : 0
   /** Le plus haut tier d'un type dans l'armée de l'attaquant (pour son icône). */
   const topTier = (k: TroopType): number => (base ? troopRows(base.request, "attacker", k)[0]?.tier ?? 10 : 10)
-  const gridSize = base ? gridMixes(0.2, typesIn(base.totals)).length : 0
+  const opts = searchOptions()
+  const estimate = base && catalog && opts ? estimateCalls(base.request, catalog, opts) : 0
 
   const resultRows = (r: SimResult, title: string): ReactNode => (
     <div className="space-y-1">
@@ -463,6 +337,106 @@ export function BattleSimModule() {
       <Row label={T.winChance} value={`${fmt(r.win.attacker, locale, 1)} %`} />
       {r.defenderLost !== null && <Row label={T.lossesDealt} value={fmt(Math.round(r.defenderLost), locale)} />}
       {r.attackerLost !== null && <Row label={T.lossesTaken} value={fmt(Math.round(r.attackerLost), locale)} />}
+    </div>
+  )
+
+  const sectionTitle = (text: string) => <p className="text-xs font-semibold uppercase tracking-wider text-primary">{text}</p>
+  const smallLabel = (text: string) => <p className="text-xs text-muted-foreground">{text}</p>
+
+  const optionsPanel = catalog && (
+    <div className="space-y-3 rounded-lg border border-border/50 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{T.optionsTitle}</p>
+      <div className="space-y-2">
+        {useMine ? (
+          <>
+            <div className="flex -space-x-2">
+              {Object.keys(roster)
+                .slice(0, 8)
+                .map((n) => (
+                  <HeroAvatar key={n} name={n} size={28} className="ring-2 ring-card" />
+                ))}
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">{HT.simUsing(ownedCount(roster))}</p>
+          </>
+        ) : (
+          <p className="text-xs leading-relaxed text-muted-foreground">{HT.simEmpty}</p>
+        )}
+        <Button type="button" variant="outline" onClick={() => openSettingsSection("heroes")} disabled={running} className="h-10 w-full">
+          {HT.simButton}
+        </Button>
+      </div>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{T.rallyGen}</span>
+        <select
+          id="rally-gen"
+          value={gen}
+          onChange={(e) => setGenInput(Number(e.target.value))}
+          className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+        >
+          {Array.from({ length: maxGen }, (_, i) => i + 1).map((g) => (
+            <option key={g} value={g}>
+              {T.rallyGenOption(g)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-3 gap-2">
+        {(
+          [
+            ...(useMine
+              ? []
+              : [
+                  ["rally-star", T.rallyStar, starIn, setStarIn, "="],
+                  ["rally-widget", T.rallyWidget, widgetIn, setWidgetIn, "="],
+                ]),
+            ...(rally ? [["rally-joiner-lv", T.rallyJoinerLv, joinerLvIn, setJoinerLvIn, "1–5"]] : []),
+          ] as [string, string, string, (v: string) => void, string][]
+        ).map(([id, label, value, set, hint]) => (
+          <label key={id} className="space-y-1">
+            <span className="block text-xs text-muted-foreground">{label}</span>
+            <Input
+              id={id}
+              inputMode="numeric"
+              value={value}
+              placeholder={hint}
+              onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 2))}
+              className="h-10 text-center"
+            />
+          </label>
+        ))}
+      </div>
+      {!useMine && <p className="text-xs text-muted-foreground">{T.rallySame2}</p>}
+      {!levelsOk && <p className="text-xs text-destructive">{T.rallyLevelsBad(catalog.maxStar, catalog.maxWidget)}</p>}
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{useMine ? T.rallyJoinersOwned : T.rallyOwned}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {catalog.heroes
+            .filter((h) => h.generation <= gen && h.rarity !== "rare")
+            .sort((a, b) => a.generation - b.generation || a.name.localeCompare(b.name))
+            .map((h) => {
+              const off = excluded.includes(h.name)
+              return (
+                <button
+                  key={h.name}
+                  type="button"
+                  aria-pressed={!off}
+                  onClick={() => setExcluded((x) => (off ? x.filter((n) => n !== h.name) : [...x, h.name]))}
+                  className={
+                    off
+                      ? "flex items-center gap-1.5 rounded-full border border-border/50 py-0.5 pl-0.5 pr-2.5 text-xs text-muted-foreground line-through opacity-60"
+                      : "flex items-center gap-1.5 rounded-full border border-primary/60 bg-primary/10 py-0.5 pl-0.5 pr-2.5 text-xs"
+                  }
+                >
+                  <HeroAvatar name={h.name} size={22} className="rounded-full" />
+                  {h.name}
+                </button>
+              )
+            })}
+        </div>
+      </div>
+      <Button type="button" onClick={() => void runBest(true)} disabled={!token || !levelsOk || running || manualBusy} className="h-11 w-full">
+        {T.rerun}
+      </Button>
     </div>
   )
 
@@ -488,7 +462,7 @@ export function BattleSimModule() {
               onChange={(e) => setMailInput(e.target.value.replace(/\D/g, "").slice(0, 25))}
               className="h-11 flex-1"
             />
-            <Button type="submit" disabled={!token || busy || searching || mailInput === ""} className="h-11 shrink-0 px-5">
+            <Button type="submit" disabled={!token || busy || running || mailInput === ""} className="h-11 shrink-0 px-5">
               {busy ? T.simulating : T.simulate}
             </Button>
           </form>
@@ -497,6 +471,106 @@ export function BattleSimModule() {
           {token === null && <p className="text-sm text-muted-foreground">{T.needToken}</p>}
         </CardContent>
       </Card>
+
+      {base && (
+        <Card className="gap-3 border-border/50 bg-card py-4" data-card="best">
+          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.bestTitle}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 px-4">
+            <p className="text-sm leading-relaxed text-muted-foreground">{T.bestIntro(estimate || 60)}</p>
+            {catalogError && <p className="text-sm text-destructive">{catalogError}</p>}
+
+            {running && (
+              <div className="space-y-2">
+                <p className="text-sm">
+                  {T.bestPhase[phase]} · {T.optProgress(done, total)}
+                </p>
+                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-300"
+                    style={{ width: `${total > 0 ? Math.min(100, (done / total) * 100) : 0}%` }}
+                  />
+                </div>
+                <Button type="button" variant="outline" onClick={stopSearch} className="h-11 w-full">
+                  {T.optStop}
+                </Button>
+              </div>
+            )}
+
+            {bestMessage && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">{bestMessage}</p>
+                <Button type="button" onClick={() => void runBest(true)} disabled={!token || running} className="h-11 w-full">
+                  {T.restart}
+                </Button>
+              </div>
+            )}
+
+            {best && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  {sectionTitle(T.bestRatio)}
+                  <p className="text-3xl font-black tabular-nums">
+                    {pct(best.config.mix.infantry)} / {pct(best.config.mix.cavalry)} / {pct(best.config.mix.archer)}
+                  </p>
+                  {TROOP_TYPES.filter((k) => base.totals[k] > 0).map((k) => (
+                    <div key={k} className="flex items-center gap-2 text-sm">
+                      <TroopIcon type={k} tier={topTier(k)} size={28} />
+                      <span className="flex-1 text-muted-foreground">{T.troop[k]}</span>
+                      <span className="font-semibold tabular-nums">{fmt(mixCounts(base.request, best.config.mix)[k], locale)}</span>
+                    </div>
+                  ))}
+                  <Button type="button" variant="outline" onClick={() => setMixInputs(best.config.mix)} className="h-10 w-full">
+                    {T.optApply}
+                  </Button>
+                </div>
+
+                <div className="space-y-2 border-t border-border/50 pt-3">
+                  {sectionTitle(T.rallyHeroes)}
+                  {smallLabel(T.rallyBest)}
+                  <HeroStrip names={best.config.heroes} skills="all" />
+                  {smallLabel(T.rallyNow)}
+                  <HeroStrip names={best.config.realHeroes} size={32} />
+                </div>
+
+                {best.config.rally && (
+                  <div className="space-y-2 border-t border-border/50 pt-3">
+                    {sectionTitle(T.rallyJoiners(best.config.counted))}
+                    {smallLabel(T.rallyBest)}
+                    <HeroStrip names={best.config.joiners.map((j) => j.hero)} skills="joiner" />
+                    {best.config.joiners.length < best.config.counted && !best.config.same && (
+                      <p className="text-xs text-muted-foreground">{T.rallyFree(best.config.counted - best.config.joiners.length)}</p>
+                    )}
+                    {smallLabel(T.rallyNow)}
+                    <HeroStrip names={best.config.realJoiners.map((j) => j.hero)} size={32} />
+                  </div>
+                )}
+
+                <div className="space-y-2 border-t border-border/50 pt-3">
+                  {resultRows(best.config.best, T.optConfirmed)}
+                  <p className="text-sm leading-relaxed">
+                    {best.config.same ? T.bestSame : T.bestVsReal(gainText(best.config.best, best.config.real, locale))}
+                  </p>
+                  {best.cached && (
+                    <p className="text-xs text-muted-foreground">
+                      {T.bestCached(new Date(best.at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }))}
+                    </p>
+                  )}
+                  <p className="text-xs leading-relaxed text-muted-foreground">{T.bestCaveat}</p>
+                </div>
+              </div>
+            )}
+
+            {catalog && !running && (
+              <Button type="button" variant="ghost" onClick={() => setShowOptions((v) => !v)} aria-expanded={showOptions} className="h-10 w-full">
+                {showOptions ? T.optionsHide : T.optionsShow}
+              </Button>
+            )}
+            {showOptions && !running && optionsPanel}
+          </CardContent>
+        </Card>
+      )}
 
       {base && (
         <Card className="gap-3 border-border/50 bg-card py-4">
@@ -549,12 +623,7 @@ export function BattleSimModule() {
               ))}
             </div>
             <p className={typedSum === 100 ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{T.sum(typedSum)}</p>
-            <Button
-              type="button"
-              onClick={runManual}
-              disabled={!token || !typedOk || manualBusy || searching}
-              className="h-11 w-full"
-            >
+            <Button type="button" onClick={runManual} disabled={!token || !typedOk || manualBusy || running} className="h-11 w-full">
               {manualBusy ? T.simulating : T.simulateMix}
             </Button>
             {manualError && <p className="text-sm text-destructive">{manualError}</p>}
@@ -563,228 +632,6 @@ export function BattleSimModule() {
                 manual.result,
                 `${pct(manual.mix.infantry)} / ${pct(manual.mix.cavalry)} / ${pct(manual.mix.archer)} · ${T.simFight(manual.result.runs ?? QUICK_RUNS)}`
               )}
-          </CardContent>
-        </Card>
-      )}
-
-      {base && (
-        <Card className="gap-3 border-border/50 bg-card py-4">
-          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.optTitle}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 px-4">
-            <p className="text-sm leading-relaxed text-muted-foreground">{T.optIntro(gridSize + OPT_EXTRA)}</p>
-            {optRunning ? (
-              <div className="space-y-2">
-                <p className="text-sm">
-                  {T.optPhase[optPhase]} · {T.optProgress(optDone, optTotal)}
-                </p>
-                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-300"
-                    style={{ width: `${optTotal > 0 ? Math.min(100, (optDone / optTotal) * 100) : 0}%` }}
-                  />
-                </div>
-                <Button type="button" variant="outline" onClick={() => (stopRef.current = true)} className="h-11 w-full">
-                  {T.optStop}
-                </Button>
-              </div>
-            ) : (
-              <Button type="button" onClick={runOptimum} disabled={!token || manualBusy || busy || rallyRunning} className="h-11 w-full">
-                {T.optStart}
-              </Button>
-            )}
-            {optMessage && <p className="text-sm text-muted-foreground">{optMessage}</p>}
-            {optResult && (
-              <div className="space-y-3 border-t border-border/50 pt-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.optBest}</p>
-                <p className="text-2xl font-black tabular-nums">
-                  {pct(optResult.best.mix.infantry)} / {pct(optResult.best.mix.cavalry)} / {pct(optResult.best.mix.archer)}
-                </p>
-                {TROOP_TYPES.map((k) => (
-                  <div key={k} className="flex items-center gap-2 text-sm">
-                    <TroopIcon type={k} tier={topTier(k)} size={28} />
-                    <span className="flex-1 text-muted-foreground">{T.troop[k]}</span>
-                    <span className="font-semibold tabular-nums">{fmt(Math.round(total * optResult.best.mix[k]), locale)}</span>
-                  </div>
-                ))}
-                {resultRows(optResult.best.result, T.optConfirmed)}
-                <p className="text-sm leading-relaxed">
-                  {sameMix(optResult.best.mix, mixOf(base.totals)) || optResult.best.result === optResult.real
-                    ? T.optSame
-                    : T.optVsReal(gainText(optResult.best.result, optResult.real, locale))}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setMixInputs(optResult.best.mix)}
-                  className="h-11 w-full"
-                >
-                  {T.optApply}
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {rally && (
-        <Card className="gap-3 border-border/50 bg-card py-4">
-          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyTitle}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 px-4">
-            <p className="text-sm leading-relaxed text-muted-foreground">{T.rallyIntro(rallyResult?.counted ?? 4)}</p>
-            {catalogError && <p className="text-sm text-muted-foreground">{catalogError}</p>}
-            <div className="space-y-2 rounded-lg border border-border/50 p-3">
-              {useMine ? (
-                <>
-                  <div className="flex -space-x-2">
-                    {Object.keys(roster)
-                      .slice(0, 8)
-                      .map((n) => (
-                        <HeroAvatar key={n} name={n} size={28} className="ring-2 ring-card" />
-                      ))}
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{HT.simUsing(ownedCount(roster))}</p>
-                </>
-              ) : (
-                <p className="text-xs leading-relaxed text-muted-foreground">{HT.simEmpty}</p>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => openSettingsSection("heroes")}
-                disabled={searching}
-                className="h-10 w-full"
-              >
-                {HT.simButton}
-              </Button>
-            </div>
-            {catalog && !rallyRunning && (
-              <div className="space-y-3 rounded-lg border border-border/50 p-3">
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted-foreground">{T.rallyGen}</span>
-                  <select
-                    id="rally-gen"
-                    value={gen}
-                    onChange={(e) => setGenInput(Number(e.target.value))}
-                    className="h-9 rounded-md border border-border bg-background px-2 text-sm"
-                  >
-                    {Array.from({ length: maxGen }, (_, i) => i + 1).map((g) => (
-                      <option key={g} value={g}>
-                        {T.rallyGenOption(g)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(useMine
-                    ? ([["rally-joiner-lv", T.rallyJoinerLv, joinerLvIn, setJoinerLvIn, "1–5"]] as const)
-                    : ([
-                        ["rally-star", T.rallyStar, starIn, setStarIn, "="],
-                        ["rally-widget", T.rallyWidget, widgetIn, setWidgetIn, "="],
-                        ["rally-joiner-lv", T.rallyJoinerLv, joinerLvIn, setJoinerLvIn, "1–5"],
-                      ] as const)
-                  ).map(([id, label, value, set, hint]) => (
-                    <label key={id} className="space-y-1">
-                      <span className="block text-xs text-muted-foreground">{label}</span>
-                      <Input
-                        id={id}
-                        inputMode="numeric"
-                        value={value}
-                        placeholder={hint}
-                        onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 2))}
-                        className="h-10 text-center"
-                      />
-                    </label>
-                  ))}
-                </div>
-                {!useMine && <p className="text-xs text-muted-foreground">{T.rallySame2}</p>}
-                {!levelsOk && <p className="text-xs text-destructive">{T.rallyLevelsBad(catalog.maxStar, catalog.maxWidget)}</p>}
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">{useMine ? T.rallyJoinersOwned : T.rallyOwned}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {catalog.heroes
-                      .filter((h) => h.generation <= gen && h.rarity !== "rare")
-                      .sort((a, b) => a.generation - b.generation || a.name.localeCompare(b.name))
-                      .map((h) => {
-                        const off = excluded.includes(h.name)
-                        return (
-                          <button
-                            key={h.name}
-                            type="button"
-                            aria-pressed={!off}
-                            onClick={() => setExcluded((x) => (off ? x.filter((n) => n !== h.name) : [...x, h.name]))}
-                            className={
-                              off
-                                ? "flex items-center gap-1.5 rounded-full border border-border/50 py-0.5 pl-0.5 pr-2.5 text-xs text-muted-foreground line-through opacity-60"
-                                : "flex items-center gap-1.5 rounded-full border border-primary/60 bg-primary/10 py-0.5 pl-0.5 pr-2.5 text-xs"
-                            }
-                          >
-                            <HeroAvatar name={h.name} size={22} className="rounded-full" />
-                            {h.name}
-                          </button>
-                        )
-                      })}
-                  </div>
-                </div>
-              </div>
-            )}
-            {rallyRunning ? (
-              <div className="space-y-2">
-                <p className="text-sm">
-                  {T.rallyPhase[rallyPhase]} · {T.optProgress(rallyDone, rallyTotal)}
-                </p>
-                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-300"
-                    style={{ width: `${rallyTotal > 0 ? Math.min(100, (rallyDone / rallyTotal) * 100) : 0}%` }}
-                  />
-                </div>
-                <Button type="button" variant="outline" onClick={() => (stopRef.current = true)} className="h-11 w-full">
-                  {T.optStop}
-                </Button>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                onClick={runRally}
-                disabled={!token || !catalog || !levelsOk || manualBusy || busy || optRunning}
-                className="h-11 w-full"
-              >
-                {T.rallyStart}
-              </Button>
-            )}
-            {rallyMessage && <p className="text-sm text-muted-foreground">{rallyMessage}</p>}
-            {rallyResult && (
-              <div className="space-y-3 border-t border-border/50 pt-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyHeroes}</p>
-                  <p className="text-xs text-muted-foreground">{T.rallyBest}</p>
-                  <HeroStrip names={rallyResult.heroes} />
-                  <p className="pt-1 text-xs text-muted-foreground">{T.rallyNow}</p>
-                  <HeroStrip names={rallyResult.realHeroes} size={32} />
-                </div>
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.rallyJoiners(rallyResult.counted)}</p>
-                  <p className="text-xs text-muted-foreground">{T.rallyBest}</p>
-                  <HeroStrip names={rallyResult.joiners.map((j) => j.hero)} />
-                  {rallyResult.joiners.length < rallyResult.counted && rallyResult.best !== rallyResult.real && (
-                    <p className="text-xs text-muted-foreground">{T.rallyFree(rallyResult.counted - rallyResult.joiners.length)}</p>
-                  )}
-                  <p className="pt-1 text-xs text-muted-foreground">{T.rallyNow}</p>
-                  <HeroStrip names={rallyResult.realJoiners.map((j) => j.hero)} size={32} />
-                </div>
-                {resultRows(rallyResult.best, T.optConfirmed)}
-                <p className="text-sm leading-relaxed">
-                  {rallyResult.best === rallyResult.real
-                    ? T.rallySame
-                    : T.rallyVsReal(gainText(rallyResult.best, rallyResult.real, locale))}
-                </p>
-                <p className="text-xs leading-relaxed text-muted-foreground">{T.rallyCaveat}</p>
-              </div>
-            )}
           </CardContent>
         </Card>
       )}

@@ -300,7 +300,8 @@ export function levelInput(raw: string, min: number, max: number): number | unde
 }
 
 function sideRequest(request: Rec, runs: number, patch: Rec): Rec {
-  const next: Rec = { ...request, runs, rally: true, attacker: { ...obj(request.attacker), ...patch } }
+  // Le type de combat (solo ou ralliement) reste celui du rapport.
+  const next: Rec = { ...request, runs, attacker: { ...obj(request.attacker), ...patch } }
   delete next.report
   delete next.include
   return next

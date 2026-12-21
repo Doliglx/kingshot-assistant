@@ -5,6 +5,7 @@
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { heroImage } from "@/lib/heroes"
+import { HeroSkills } from "@/components/skill-icon"
 
 export function HeroAvatar({ name, size = 40, className }: { name: string; size?: number; className?: string }) {
   const [failed, setFailed] = useState(false)
@@ -38,14 +39,24 @@ export function HeroAvatar({ name, size = 40, className }: { name: string; size?
 }
 
 /** Une rangée de portraits avec le nom sous chacun. */
-export function HeroStrip({ names, size = 44 }: { names: string[]; size?: number }) {
+export function HeroStrip({
+  names,
+  size = 44,
+  skills,
+}: {
+  names: string[]
+  size?: number
+  /** Icônes de compétences sous chaque héros : toutes (leader) ou celle de joiner. */
+  skills?: "all" | "joiner"
+}) {
   if (names.length === 0) return <span className="text-sm text-muted-foreground">—</span>
   return (
     <div className="flex flex-wrap gap-2">
       {names.map((n, i) => (
-        <div key={`${n}-${i}`} className="flex flex-col items-center gap-1" style={{ width: size + 12 }}>
+        <div key={`${n}-${i}`} className="flex flex-col items-center gap-1" style={{ width: Math.max(size + 12, skills === "all" ? 58 : 0) }}>
           <HeroAvatar name={n} size={size} />
           <span className="w-full truncate text-center text-[11px] leading-tight">{n}</span>
+          {skills && <HeroSkills name={n} joinerOnly={skills === "joiner"} size={skills === "joiner" ? 20 : 16} />}
         </div>
       ))}
     </div>
