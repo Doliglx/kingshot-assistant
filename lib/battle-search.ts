@@ -5,8 +5,9 @@
 import {
   TROOP_TYPES,
   applyMix,
-  attackWidgets,
   better,
+  betterExpected,
+  canShiftStats,
   gridMixes,
   heroCandidates,
   heroName,
@@ -17,13 +18,16 @@ import {
   mixOf,
   nearMixes,
   sameMix,
+  shiftStats,
   swapHero,
   typeTotals,
   typesIn,
   withHeroes,
   withJoiners,
   type CatalogHero,
+  type HeroCard,
   type HeroLevels,
+  type HeroSwap,
   type Mix,
   type SimCatalog,
   type SimResult,
@@ -36,8 +40,10 @@ export const QUICK_RUNS = 100
 export const DEEP_RUNS = 1000
 /** Joiners gardés après le test un par un, pour composer l'équipe. */
 export const JOINER_SHORTLIST = 6
+/** Répartitions départagées sur 1 000 combats, en plus de celle du rapport. */
+export const MIX_FINALISTS = 3
 
-export type SearchPhase = "heroes" | "joiners" | "team" | "mix" | "confirm"
+export type SearchPhase = "stats" | "heroes" | "joiners" | "team" | "mix" | "confirm"
 
 export interface SearchOptions {
   /** Héros utilisables comme leader (déjà filtrés : possédés, ou génération et exclusions). */
@@ -59,13 +65,15 @@ export interface BestConfig {
   mix: Mix
   /** Configuration trouvée, sur 1 000 combats. */
   best: SimResult
-  /** Le rapport tel quel (armes défensives à 0 en attaque), sur 1 000 combats. */
+  /** Le rapport tel quel, sur 1 000 combats. */
   real: SimResult
   realHeroes: string[]
   realJoiners: Joiner[]
   realMix: Mix
   /** Vrai si rien n'a fait mieux que le rapport. */
   same: boolean
+  /** Vrai si chaque héros a été testé avec ses propres stats ; faux si le rapport ne permet pas l'échange. */
+  ownStats: boolean
   /** Nombre de simulations demandées (le cache peut en avoir évité). */
   calls: number
 }
@@ -75,33 +83,40 @@ export interface SearchHooks {
   progress?: (phase: SearchPhase, done: number, total: number) => void
 }
 
-const rank = <T extends { result: SimResult }>(a: T, b: T) => (better(a.result, b.result) ? -1 : better(b.result, a.result) ? 1 : 0)
+type Judge = (a: SimResult, b: SimResult | null) => boolean
+const rankBy = (judge: Judge) => <T extends { result: SimResult }>(a: T, b: T) => (judge(a.result, b.result) ? -1 : judge(b.result, a.result) ? 1 : 0)
+// Héros et joiners : classés sur le combat attendu (sans hasard, et fidèle aux combats joués).
+// Répartitions : classées sur les combats joués, car le combat attendu s'en écarte jusqu'à 20 %
+// selon la répartition ; les meilleures sont ensuite départagées sur 1 000 combats.
+const byExpected = rankBy(betterExpected)
+const byPlayed = rankBy(better)
 
 /** Estimation du nombre de simulations, pour la barre de progression. */
 export function estimateCalls(request: Rec, catalog: SimCatalog, opts: SearchOptions): number {
-  const heroes = attackWidgets(leaderHeroes(request), catalog)
-  const heroCalls = heroes.reduce((n, h) => n + heroCandidates(catalog, h, [], opts.leaders).length, 1)
+  const heroes = leaderHeroes(request)
+  const perSlot = heroes.map((h) => heroCandidates(catalog, h, heroes.map(heroName), opts.leaders).length)
+  // Fiches lues par lots (un candidat par place), puis un essai par candidat.
+  const heroCalls = 1 + (canShiftStats(request) ? Math.max(0, ...perSlot) : 0) + perSlot.reduce((a, b) => a + b, 0)
   const pool = joinerCandidates(catalog, opts.joinerPool)
   const joinerCalls = isRally(request)
     ? 1 + pool.length + Math.min(JOINER_SHORTLIST, pool.length) * Math.max(0, catalog.joinersCounted - 1)
     : 0
   const mixCalls = gridMixes(0.2, typesIn(typeTotals(request))).length + 12
-  return 1 + heroCalls + joinerCalls + mixCalls + 1
+  return 1 + heroCalls + joinerCalls + mixCalls + 1 + MIX_FINALISTS
 }
 
 export async function findBest(request: Rec, catalog: SimCatalog, opts: SearchOptions, hooks: SearchHooks): Promise<BestConfig> {
   let done = 0
   const total = estimateCalls(request, catalog, opts)
-  let phase: SearchPhase = "heroes"
+  let phase: SearchPhase = "stats"
   const step = async (body: Rec): Promise<SimResult> => {
     const r = await hooks.sim(body)
     done += 1
     hooks.progress?.(phase, done, Math.max(total, done))
     return r
   }
-  const fix = (hs: Rec[]) => attackWidgets(hs, catalog)
   const rally = isRally(request)
-  const realHeroes = fix(leaderHeroes(request))
+  const realHeroes = leaderHeroes(request)
   const realJoiners = joinersOf(request)
   const realMix = mixOf(typeTotals(request))
 
@@ -112,22 +127,59 @@ export async function findBest(request: Rec, catalog: SimCatalog, opts: SearchOp
   const realP = hooks.sim(realBody)
   realP.catch(() => undefined)
 
-  // 1. Héros du leader : chaque place à son tour, les autres fixées.
+  // 1. Héros du leader. Les stats du rapport incluent celles des héros d'origine : on lit la fiche de
+  //    chaque candidat (à ses niveaux, avec l'équipement de la place), puis on échange les fiches.
   hooks.progress?.(phase, 0, total)
   let heroes = realHeroes
   let heroRes = await step(withHeroes(request, heroes, QUICK_RUNS))
+  const realNames = realHeroes.map(heroName)
+  const candidates = realHeroes.map((h) => heroCandidates(catalog, h, realNames, opts.leaders))
+  const ownStats = canShiftStats(request) && realNames.every((n) => heroRes.cards[n] !== undefined)
+  const realCards = heroRes.cards
+  const cards = realHeroes.map(() => new Map<string, HeroCard>())
+  if (ownStats) {
+    const queues = candidates.map((c) => [...c])
+    while (queues.some((q) => q.length > 0)) {
+      const used = new Set<string>()
+      const batch = realHeroes.map((h, i) => {
+        const k = queues[i].findIndex((c) => !used.has(c.name))
+        if (k < 0) return h
+        const [cand] = queues[i].splice(k, 1)
+        used.add(cand.name)
+        return swapHero(h, cand, opts.levelsOf(cand.name))
+      })
+      const r = await step(withHeroes(request, batch, QUICK_RUNS))
+      batch.forEach((h, i) => {
+        const card = r.cards[heroName(h)]
+        if (card) cards[i].set(heroName(h), card)
+      })
+    }
+  }
+  /** La requête avec ces héros, chacun avec ses propres stats. */
+  const withLeaders = (hs: Rec[]): Rec => {
+    const swaps: HeroSwap[] = []
+    hs.forEach((h, i) => {
+      const cand = candidates[i].find((c) => c.name === heroName(h))
+      const to = cards[i].get(heroName(h))
+      if (ownStats && cand && to) swaps.push({ troop: cand.troop, from: realCards[realNames[i]], to })
+    })
+    return shiftStats(withHeroes(request, hs, QUICK_RUNS), swaps)
+  }
+  phase = "heroes"
   for (let i = 0; i < heroes.length; i++) {
-    const taken = heroes.map(heroName)
-    for (const cand of heroCandidates(catalog, heroes[i], taken, opts.leaders)) {
-      const trial = fix(heroes.map((h, j) => (j === i ? swapHero(h, cand, opts.levelsOf(cand.name)) : h)))
-      const r = await step(withHeroes(request, trial, QUICK_RUNS))
-      if (better(r, heroRes)) {
+    for (const cand of candidates[i]) {
+      if (heroes.some((h) => heroName(h) === cand.name)) continue
+      // Sans fiche lisible, ce héros serait jugé avec les stats d'un autre : on ne le propose pas.
+      if (ownStats && !cards[i].has(cand.name)) continue
+      const trial = heroes.map((h, j) => (j === i ? swapHero(realHeroes[i], cand, opts.levelsOf(cand.name)) : h))
+      const r = await step(withLeaders(trial))
+      if (betterExpected(r, heroRes)) {
         heroRes = r
         heroes = trial
       }
     }
   }
-  let current = withHeroes(request, heroes, QUICK_RUNS)
+  let current = withLeaders(heroes)
   let currentRes = heroRes
 
   // 2. Joiners (ralliement) : sans joiner, chacun seul, puis l'équipe tour par tour.
@@ -141,12 +193,12 @@ export async function findBest(request: Rec, catalog: SimCatalog, opts: SearchOp
     for (const cand of pool) {
       solo.push({ hero: cand.name, result: await step(withJoiners(current, [{ hero: cand.name, level: opts.joinerLevel }], QUICK_RUNS)) })
     }
-    solo.sort(rank)
+    solo.sort(byExpected)
     const shortlist = solo.slice(0, JOINER_SHORTLIST).map((x) => x.hero)
     phase = "team"
     let team: Joiner[] = []
     let teamRes = none
-    if (solo.length > 0 && better(solo[0].result, none)) {
+    if (solo.length > 0 && betterExpected(solo[0].result, none)) {
       team = [{ hero: solo[0].hero, level: opts.joinerLevel }]
       teamRes = solo[0].result
       for (let k = 1; k < catalog.joinersCounted; k++) {
@@ -154,15 +206,15 @@ export async function findBest(request: Rec, catalog: SimCatalog, opts: SearchOp
         for (const hero of shortlist) {
           const trial = [...team, { hero, level: opts.joinerLevel }]
           const r = await step(withJoiners(current, trial, QUICK_RUNS))
-          if (!pick || better(r, pick.result)) pick = { team: trial, result: r }
+          if (!pick || betterExpected(r, pick.result)) pick = { team: trial, result: r }
         }
-        if (!pick || !better(pick.result, teamRes)) break
+        if (!pick || !betterExpected(pick.result, teamRes)) break
         team = pick.team
         teamRes = pick.result
       }
     }
     // Les joiners du rapport restent s'ils font mieux que l'équipe trouvée.
-    if (better(teamRes, currentRes)) {
+    if (betterExpected(teamRes, currentRes)) {
       joiners = team
       currentRes = teamRes
     }
@@ -179,32 +231,41 @@ export async function findBest(request: Rec, catalog: SimCatalog, opts: SearchOp
       tried.push({ mix, result: await step(applyMix(current, mix, QUICK_RUNS)) })
     }
   }
-  const top = () => [...tried].sort(rank)[0]
+  const top = () => [...tried].sort(byPlayed)[0]
   await pass(gridMixes(0.2, types))
   await pass(nearMixes(top().mix, 0.1, 0.1, types))
   await pass(nearMixes(top().mix, 0.05, 0.05, types))
-  const mix = top().mix
 
-  // 4. Meilleure configuration contre le rapport, sur 1 000 combats.
+  // 4. Finale sur 1 000 combats : la répartition du rapport et les meilleures trouvées.
   phase = "confirm"
-  const best = await step(applyMix(current, mix, DEEP_RUNS))
+  const finalists = [realMix, ...[...tried].sort(byPlayed).map((t) => t.mix).filter((m) => !sameMix(m, realMix)).slice(0, MIX_FINALISTS)]
+  let mix = realMix
+  let best: SimResult | null = null
+  for (const m of finalists) {
+    const r = await step(applyMix(current, m, DEEP_RUNS))
+    if (better(r, best)) {
+      best = r
+      mix = m
+    }
+  }
   const real = await realP
   done += 1
   hooks.progress?.(phase, done, done)
 
-  const win = better(best, real)
+  const win = best !== null && better(best, real)
   return {
     rally,
     counted: catalog.joinersCounted,
     heroes: (win ? heroes : realHeroes).map(heroName),
     joiners: win ? joiners : realJoiners,
     mix: win ? mix : realMix,
-    best: win ? best : real,
+    best: win && best ? best : real,
     real,
     realHeroes: realHeroes.map(heroName),
     realJoiners,
     realMix,
     same: !win,
+    ownStats,
     calls: done,
   }
 }

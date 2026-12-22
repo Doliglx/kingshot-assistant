@@ -18,7 +18,9 @@ import {
   joinersOf,
   leaderHeroes,
   parseCatalog,
-  attackWidgets,
+  betterExpected,
+  canShiftStats,
+  shiftStats,
   availableHeroes,
   levelInput,
   reportGeneration,
@@ -197,7 +199,7 @@ describe("rally: leader heroes and joiners", () => {
 
   it("ties on enemy losses: fewer own losses wins", async () => {
     const { better } = await import("../lib/battle-logic")
-    const r = (dl: number, al: number) => ({ winner: null, win: { attacker: 100, defender: 0, draw: 0 }, runs: 100, attackerLost: al, defenderLost: dl, attackerTroops: null, defenderTroops: null, actual: null })
+    const r = (dl: number, al: number) => ({ winner: null, win: { attacker: 100, defender: 0, draw: 0 }, runs: 100, attackerLost: al, defenderLost: dl, attackerTroops: null, defenderTroops: null, actual: null, expected: null, cards: {} })
     assert.equal(better(r(1000, 200), r(1000, 300)), true)
     assert.equal(better(r(1000, 300), r(1000, 200)), false)
     assert.equal(better(r(1001.5, 900), r(1000, 100)), true)
@@ -236,18 +238,65 @@ describe("rally: leader heroes and joiners", () => {
     assert.equal(levelInput("2.5", 0, 10), undefined)
   })
 
-  it("counts a defense-only widget as 0 on the attacking side", () => {
-    const cat = parseCatalog({
-      heroes: [
-        { name: "Triton", troop: "infantry", widget: { scope: "defender", stat: "defense" }, skills: [] },
-        { name: "Yang", troop: "archer", widget: { scope: "rally", stat: "lethality" }, skills: [] },
-        { name: "Amane", troop: "archer", skills: [] },
-      ],
+  it("reads the expected fight and the hero cards", () => {
+    const r = parseSimResult({
+      winner: "attacker",
+      expected: { attacker: { lost: 10, troops: 50 }, defender: { lost: 20, troops: 60 } },
+      applied: { attacker: { heroes: [{ hero: "Petra", card: { attack: 330.23, defense: 330.23, lethality: 403.6, health: 375.8, basis: "gear" } }, { hero: "Bad", card: { attack: 1 } }] } },
     })
-    assert.equal(cat.heroes[0].widgetScope, "defender")
-    assert.equal(cat.heroes[2].widgetScope, null)
-    const hs = [{ hero: "Triton", widget: 10, star: 30 }, { hero: "Yang", widget: 10 }, { hero: "Amane" }, { hero: "Unknown", widget: 5 }]
-    assert.deepEqual(attackWidgets(hs, cat), [{ hero: "Triton", widget: 0, star: 30 }, { hero: "Yang", widget: 10 }, { hero: "Amane" }, { hero: "Unknown", widget: 5 }])
-    assert.equal(hs[0].widget, 10, "input not changed")
+    assert.deepEqual(r.expected, { attackerLost: 10, defenderLost: 20 })
+    assert.deepEqual(r.cards, { Petra: { attack: 330.23, defense: 330.23, lethality: 403.6, health: 375.8 } })
+    assert.equal(parseSimResult({}).expected, null)
+  })
+
+  it("ranks close trials on the expected fight, not on the random average", () => {
+    const r = (winner: "attacker" | "defender", exp: [number, number] | null, mean: number) => ({
+      ...parseSimResult({ winner, runs: { defender_lost: { mean } } }),
+      expected: exp && { attackerLost: exp[0], defenderLost: exp[1] },
+    })
+    assert.equal(betterExpected(r("defender", [9, 321], 302), r("defender", [9, 309], 315)), true)
+    assert.equal(betterExpected(r("attacker", [9, 100], 0), r("defender", [9, 300], 0)), true, "a win comes first")
+    assert.equal(betterExpected(r("attacker", [5, 100], 0), r("attacker", [9, 100], 0)), true, "then fewer own losses")
+    assert.equal(betterExpected(r("defender", null, 2), r("defender", [9, 300], 1)), true, "falls back to the fights played")
+  })
+})
+
+describe("stats des héros dans un rapport", () => {
+  // Valeurs réelles d'un rapport : cavalerie brute avec Petra, fiches de Petra et de Thrud.
+  const petra = { attack: 330.23, defense: 330.23, lethality: 403.6, health: 375.8 }
+  const thrud = { attack: 484.35, defense: 484.35, lethality: 444.6, health: 416.8 }
+  const buffs: Record<string, number> = {
+    "10101": 103668, "10102": 103668, "10103": 107664, "10104": 122383, "10105": 68598, "10106": 67948, "10107": 90872, "10108": 87696,
+    "10109": 103168, "10110": 98068, "10111": 124318, "10112": 102598, "10113": 38688, "10305": 1500, "10307": 1500,
+  }
+  const req = (rally: boolean, mode = "report") => ({ battle: "x", rally, attacker: { heroes: [{ hero: "Petra" }], bonus: { mode, buffs } }, defender: { bonus: { mode, buffs } } })
+  const out = (r: Record<string, unknown>) => (r.attacker as { bonus: { buffs: Record<string, number> } }).bonus.buffs
+
+  it("replaces the old hero's card by the new one's, for its troop type only", () => {
+    const r = shiftStats(req(true), [{ troop: "cavalry", from: petra, to: thrud }])
+    const b = out(r)
+    assert.deepEqual([b["10105"], b["10106"], b["10107"], b["10108"]], [68598 + 15412, 67948 + 15412, 90872 + 4100, 87696 + 4100])
+    assert.equal(b["10101"], buffs["10101"])
+    assert.equal(b["10109"], buffs["10109"])
+    assert.equal(b["10113"], buffs["10113"])
+    assert.equal(b["10305"], undefined, "rally widget bonuses are left to the simulator")
+    assert.equal(b["10307"], undefined)
+    assert.deepEqual(r.defender, req(true).defender, "the defender is not touched")
+    assert.equal(buffs["10105"], 68598, "input not changed")
+  })
+
+  it("swapping there and back gives the same stats", () => {
+    const back = shiftStats(shiftStats(req(false), [{ troop: "cavalry", from: petra, to: thrud }]), [{ troop: "cavalry", from: thrud, to: petra }])
+    assert.deepEqual(out(back), buffs)
+  })
+
+  it("leaves requests it cannot read alone", () => {
+    assert.equal(canShiftStats(req(true)), true)
+    assert.equal(canShiftStats(req(true, "overview")), false)
+    assert.equal(canShiftStats({ attacker: {} }), false)
+    const r = req(true, "overview")
+    assert.equal(shiftStats(r, [{ troop: "cavalry", from: petra, to: thrud }]), r)
+    const same = req(true)
+    assert.equal(shiftStats(same, []), same)
   })
 })

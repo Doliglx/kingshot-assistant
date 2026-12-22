@@ -17,6 +17,25 @@ const isType = (x: unknown): x is TroopType => x === "infantry" || x === "cavalr
 export type Side = "attacker" | "defender" | "draw"
 const side = (x: unknown): Side | null => (x === "attacker" || x === "defender" || x === "draw" ? x : null)
 
+/** Stats qu'un héros apporte à son type de troupes, en %. */
+export interface HeroCard {
+  attack: number
+  defense: number
+  lethality: number
+  health: number
+}
+const CARD_STATS = ["attack", "defense", "lethality", "health"] as const
+
+function parseCards(raw: unknown): Record<string, HeroCard> {
+  const out: Record<string, HeroCard> = {}
+  for (const h of arr(raw).map(obj)) {
+    const c = obj(h.card)
+    if (typeof h.hero !== "string" || CARD_STATS.some((k) => num(c[k]) === null)) continue
+    out[h.hero] = { attack: c.attack as number, defense: c.defense as number, lethality: c.lethality as number, health: c.health as number }
+  }
+  return out
+}
+
 export interface SimResult {
   /** Vainqueur du combat « attendu ». */
   winner: Side | null
@@ -26,6 +45,13 @@ export interface SimResult {
   /** Pertes moyennes sur les combats joués. */
   attackerLost: number | null
   defenderLost: number | null
+  /**
+   * Pertes du combat « attendu » : sans tirage au sort, donc comparables d'une requête à l'autre.
+   * La moyenne de 100 combats, elle, bouge de quelques % entre deux requêtes équivalentes.
+   */
+  expected: { attackerLost: number; defenderLost: number } | null
+  /** Fiche de stats de chaque héros de l'attaquant (étoiles, arme et équipement compris), par nom. */
+  cards: Record<string, HeroCard>
   attackerTroops: number | null
   defenderTroops: number | null
   /** Ce qui s'est vraiment passé (seulement quand on simule un rapport). */
@@ -38,6 +64,8 @@ export function parseSimResult(raw: unknown): SimResult {
   const runs = obj(o.runs)
   const exp = obj(o.expected)
   const act = obj(obj(o.report).actual)
+  const expA = num(obj(exp.attacker).lost)
+  const expD = num(obj(exp.defender).lost)
   const hasActual = Object.keys(act).length > 0
   return {
     winner: side(o.winner),
@@ -45,6 +73,8 @@ export function parseSimResult(raw: unknown): SimResult {
     runs: num(runs.count),
     attackerLost: num(obj(runs.attacker_lost).mean),
     defenderLost: num(obj(runs.defender_lost).mean),
+    expected: expA !== null && expD !== null ? { attackerLost: expA, defenderLost: expD } : null,
+    cards: parseCards(obj(obj(o.applied).attacker).heroes),
     attackerTroops: num(obj(exp.attacker).troops),
     defenderTroops: num(obj(exp.defender).troops),
     actual: hasActual
@@ -163,6 +193,20 @@ export function better(a: SimResult, b: SimResult | null): boolean {
   if (Math.abs(da - db) >= 1) return da > db
   // Mêmes pertes infligées (par exemple un défenseur toujours anéanti) : moins de pertes subies.
   return (a.attackerLost ?? Infinity) < (b.attackerLost ?? Infinity)
+}
+
+/**
+ * Comme `better`, mais sur le combat « attendu », sans hasard : pour classer des essais proches.
+ * Sans combat attendu lisible, retombe sur les combats joués.
+ */
+export function betterExpected(a: SimResult, b: SimResult | null): boolean {
+  if (!b) return true
+  if (!a.expected || !b.expected) return better(a, b)
+  const wa = a.winner === "attacker"
+  const wb = b.winner === "attacker"
+  if (wa !== wb) return wa
+  if (Math.abs(a.expected.defenderLost - b.expected.defenderLost) >= 1) return a.expected.defenderLost > b.expected.defenderLost
+  return a.expected.attackerLost < b.expected.attackerLost
 }
 
 /** Pourcentages saisis (entiers) → répartition, ou null si la somme ne fait pas 100. */
@@ -337,13 +381,46 @@ export function heroCandidates(
 export const joinerCandidates = (catalog: SimCatalog, pool: readonly CatalogHero[] = catalog.heroes): CatalogHero[] =>
   pool.filter((h) => h.joinerSkill !== null)
 
+// ---------- Stats des héros dans un rapport ----------
+//
+// Les stats brutes d'un rapport (bonus.mode = "report") incluent déjà la fiche des héros du leader,
+// et le simulateur les garde telles quelles quand on change un héros. Pour comparer deux héros, il
+// faut donc retirer la fiche de l'ancien et ajouter celle du nouveau. Vérifié sur deux rapports du
+// même joueur avec des héros différents : ses 12 stats sans héros sont égales à 0,05 point près.
+
+/** Première des 4 clés (attaque, défense, létalité, santé) de chaque type de troupes, en centièmes de %. */
+const BUFF_BASE: Record<TroopType, number> = { infantry: 10101, cavalry: 10105, archer: 10109 }
 /**
- * Côté attaquant, une arme exclusive qui n'agit qu'en défense ne compte pas :
- * son niveau est mis à 0 (le simulateur l'ajouterait sinon aux stats du héros).
+ * Bonus des armes de ralliement (attaque, létalité). Retirés, le simulateur les recalcule d'après
+ * les armes des héros envoyés ; il n'active pas une arme défensive côté attaquant.
  */
-export function attackWidgets(heroes: Rec[], catalog: SimCatalog): Rec[] {
-  return heroes.map((h) => {
-    const c = catalog.heroes.find((x) => x.name === heroName(h))
-    return c && c.widgetScope === "defender" ? { ...h, widget: 0 } : h
-  })
+const RALLY_WIDGET_BUFFS = ["10305", "10307"] as const
+
+export interface HeroSwap {
+  troop: TroopType
+  from: HeroCard
+  to: HeroCard
+}
+
+/** Vrai si les stats brutes de l'attaquant sont lisibles : les fiches des héros peuvent être échangées. */
+export function canShiftStats(request: Rec): boolean {
+  const bonus = obj(obj(request.attacker).bonus)
+  const buffs = obj(bonus.buffs)
+  return bonus.mode === "report" && TROOP_TYPES.every((t) => CARD_STATS.every((_, j) => num(buffs[String(BUFF_BASE[t] + j)]) !== null))
+}
+
+/** La requête avec, dans les stats de l'attaquant, la fiche de chaque ancien héros remplacée par celle du nouveau. */
+export function shiftStats(request: Rec, swaps: readonly HeroSwap[]): Rec {
+  if (swaps.length === 0 || !canShiftStats(request)) return request
+  const attacker = obj(request.attacker)
+  const bonus = obj(attacker.bonus)
+  const buffs: Rec = { ...obj(bonus.buffs) }
+  for (const { troop, from, to } of swaps) {
+    CARD_STATS.forEach((k, j) => {
+      const key = String(BUFF_BASE[troop] + j)
+      buffs[key] = Math.max(0, (num(buffs[key]) ?? 0) + Math.round((to[k] - from[k]) * 100))
+    })
+  }
+  if (isRally(request)) for (const key of RALLY_WIDGET_BUFFS) delete buffs[key]
+  return { ...request, attacker: { ...attacker, bonus: { ...bonus, buffs } } }
 }

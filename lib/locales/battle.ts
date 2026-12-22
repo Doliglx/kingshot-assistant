@@ -64,12 +64,13 @@ export interface BattleText {
   caveat: string
   bestTitle: string
   bestIntro: (calls: number) => string
-  bestPhase: { heroes: string; joiners: string; team: string; mix: string; confirm: string }
+  bestPhase: { stats: string; heroes: string; joiners: string; team: string; mix: string; confirm: string }
   bestRatio: string
   bestCached: (when: string) => string
   bestVsReal: (gain: string) => string
   bestSame: string
   bestCaveat: string
+  bestCaveatNoStats: string
   optionsTitle: string
   optionsShow: string
   optionsHide: string
@@ -144,13 +145,15 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     bestTitle: "Best setup",
     bestIntro: (n) =>
       `Worked out as soon as a report is loaded: leader heroes, then joiners (rallies), then the troop ratio. About ${n} simulations (about ${Math.ceil((n * 1.05) / 60)} min, the API allows one per second); each one counts in your daily request quota. The result is kept 24 h for this report.`,
-    bestPhase: { heroes: "Leader heroes", joiners: "Joiners one by one", team: "Joiner team", mix: "Troop ratio", confirm: "Check over 1,000 fights" },
+    bestPhase: { stats: "Hero stats", heroes: "Leader heroes", joiners: "Joiners one by one", team: "Joiner team", mix: "Troop ratio", confirm: "Check over 1,000 fights" },
     bestRatio: "Troop ratio",
     bestCached: (when) => `Result kept from ${when}, no new request.`,
     bestVsReal: (gain) => `${gain} enemy losses compared with the report as it was (heroes, joiners and ratio; 1,000 fights each).`,
     bestSame: "The report's setup is already the best tested.",
     bestCaveat:
-      "Indicative: a replacement hero keeps the gear of the one it replaces; defense-only widgets count as 0 when attacking; bonuses already in the report's stats still count, so a change can be slightly overestimated. Troop counts keep the report's total and its tier / TG mix.",
+      "Indicative: each hero is tested with its own stats (stars, widget) and the gear of the hero it replaces. A defense-only widget still adds its Lethality and Health to the hero, but its special bonus does not count when attacking. Troop counts keep the report's total and its tier / TG mix.",
+    bestCaveatNoStats:
+      "Indicative: this report does not let the heroes' stats be swapped, so a replacement hero is tested with the stats of the one it replaces and may be over- or underestimated. Troop counts keep the report's total and its tier / TG mix.",
     optionsTitle: "Search options",
     optionsShow: "Options",
     optionsHide: "Hide options",
@@ -223,13 +226,15 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     bestTitle: "Meilleure configuration",
     bestIntro: (n) =>
       `Calculée dès l'import du rapport : héros du leader, puis joiners (ralliement), puis répartition des troupes. Environ ${n} simulations (environ ${Math.ceil((n * 1.05) / 60)} min, l'API en accepte une par seconde) ; chacune compte dans ton quota quotidien. Le résultat est gardé 24 h pour ce rapport.`,
-    bestPhase: { heroes: "Héros du leader", joiners: "Joiners un par un", team: "Équipe de joiners", mix: "Répartition des troupes", confirm: "Vérification sur 1 000 combats" },
+    bestPhase: { stats: "Stats des héros", heroes: "Héros du leader", joiners: "Joiners un par un", team: "Équipe de joiners", mix: "Répartition des troupes", confirm: "Vérification sur 1 000 combats" },
     bestRatio: "Répartition des troupes",
     bestCached: (when) => `Résultat gardé du ${when}, sans nouvelle requête.`,
     bestVsReal: (gain) => `${gain} de pertes infligées par rapport au rapport tel quel (héros, joiners et répartition ; 1 000 combats chacun).`,
     bestSame: "La configuration du rapport est déjà la meilleure testée.",
     bestCaveat:
-      "Indicatif : un héros remplaçant garde l'équipement de celui qu'il remplace ; une arme qui n'agit qu'en défense compte 0 en attaque ; les bonus déjà inclus dans les stats du rapport restent comptés, donc un changement peut être un peu surestimé. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
+      "Indicatif : chaque héros est testé avec ses propres stats (étoiles, arme) et l'équipement de celui qu'il remplace. Une arme qui n'agit qu'en défense ajoute quand même sa létalité et sa santé au héros, mais son bonus spécial ne compte pas en attaque. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
+    bestCaveatNoStats:
+      "Indicatif : ce rapport ne permet pas d'échanger les stats des héros ; un remplaçant est testé avec celles du héros qu'il remplace et peut être sur- ou sous-estimé. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
     optionsTitle: "Options de la recherche",
     optionsShow: "Options",
     optionsHide: "Masquer les options",

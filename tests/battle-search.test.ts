@@ -45,7 +45,7 @@ function fakeSim(calls: Record<string, unknown>[]) {
     if (a.heroes.some((h) => h.hero === "Lotte")) score += 20000
     const js = new Set((a.joiners ?? []).map((j) => j.hero))
     score += (js.has("Hilde") ? 8000 : 0) + (js.has("Amane") ? 5000 : 0) + (js.has("Chenko") ? 1000 : 0)
-    return { winner: "defender", win: { attacker: 0, defender: 100, draw: 0 }, runs: body.runs as number, attackerLost: 600000, defenderLost: score, attackerTroops: n, defenderTroops: 1500000, actual: null }
+    return { winner: "defender", win: { attacker: 0, defender: 100, draw: 0 }, runs: body.runs as number, attackerLost: 600000, defenderLost: score, attackerTroops: n, defenderTroops: 1500000, actual: null, cards: {}, expected: { attackerLost: 600000, defenderLost: score } }
   }
 }
 
@@ -66,15 +66,12 @@ describe("findBest", () => {
     assert.equal(r.same, false)
     assert.equal(r.best.runs, DEEP_RUNS)
     assert.equal(r.real.runs, DEEP_RUNS)
-    assert.deepEqual([...phases], ["heroes", "joiners", "team", "mix", "confirm"])
+    assert.deepEqual([...phases], ["stats", "heroes", "joiners", "team", "mix", "confirm"])
     // The real report over 1 000 fights is asked first; every request drops the report id.
     assert.equal(calls[0].runs, DEEP_RUNS)
     assert.ok(calls.every((b) => b.report === undefined && b.rally === true))
     assert.ok(calls.every((b) => ((b.attacker as { joiners?: unknown[] }).joiners ?? []).length <= 4))
-    // Defense-only widgets are 0 on the attacking side, for every hero compared.
-    for (const b of calls) for (const h of (b.attacker as { heroes: { hero: string; widget?: number }[] }).heroes) {
-      if (h.hero === "Triton" || h.hero === "Lotte") assert.equal(h.widget, 0)
-    }
+    assert.equal(r.ownStats, false, "no raw stats in this report")
     assert.ok(calls.length <= estimateCalls(request(true), catalog, opts(9)) + 1, `${calls.length} calls`)
   })
 
@@ -95,7 +92,7 @@ describe("findBest", () => {
   })
 
   it("keeps the report when nothing does better", async () => {
-    const flat = async (body: Record<string, unknown>): Promise<SimResult> => ({ winner: null, win: { attacker: 0, defender: 100, draw: 0 }, runs: body.runs as number, attackerLost: 1, defenderLost: 1, attackerTroops: null, defenderTroops: null, actual: null })
+    const flat = async (body: Record<string, unknown>): Promise<SimResult> => ({ winner: null, win: { attacker: 0, defender: 100, draw: 0 }, runs: body.runs as number, attackerLost: 1, defenderLost: 1, attackerTroops: null, defenderTroops: null, actual: null, expected: null, cards: {} })
     const r = await findBest(request(true), catalog, opts(9), { sim: flat })
     assert.equal(r.same, true)
     assert.deepEqual(r.heroes, r.realHeroes)
@@ -105,5 +102,66 @@ describe("findBest", () => {
   it("turns a ratio into troop counts", () => {
     assert.deepEqual(mixCounts(request(true), { infantry: 0.4, cavalry: 0.15, archer: 0.45 }), { infantry: 400000, cavalry: 150000, archer: 450000 })
     assert.deepEqual(typeTotals(request(true)), { infantry: 400000, cavalry: 200000, archer: 400000 })
+  })
+})
+
+describe("findBest : stats propres à chaque héros", () => {
+  // Comme le vrai simulateur : les stats du rapport sont figées, la fiche du héros est donnée à part.
+  const card = (hero: string, star: number) => {
+    const full: Record<string, number> = { Triton: 600, Lotte: 700, Petra: 330, Hilde: 200, Yang: 650 }
+    const v = ((full[hero] ?? 0) * star) / 30
+    return { attack: v, defense: v, lethality: v, health: v }
+  }
+  // Le héros d'origine apporte plus de compétence que Lotte, mais moins de stats.
+  const skill: Record<string, number> = { Triton: 3000, Lotte: 0, Petra: 3000, Hilde: 4000, Yang: 0 }
+  const raw = () => {
+    const buffs: Record<string, number> = { "10305": 1500 }
+    ;[card("Triton", 30), card("Petra", 30), card("Yang", 30)].forEach((c, i) =>
+      [c.attack, c.defense, c.lethality, c.health].forEach((v, j) => (buffs[String(10101 + 4 * i + j)] = Math.round((700 + v) * 100)))
+    )
+    const r = request(false)
+    return { ...r, attacker: { ...r.attacker, bonus: { mode: "report", buffs } } }
+  }
+  const sim = (calls: Record<string, unknown>[]) => async (body: Record<string, unknown>): Promise<SimResult> => {
+    calls.push(body)
+    const a = body.attacker as { heroes: { hero: string; star: number }[]; bonus: { buffs: Record<string, number> } }
+    const stats = Object.entries(a.bonus.buffs).filter(([k]) => Number(k) <= 10112).reduce((n, [, v]) => n + v / 100, 0)
+    const score = stats * 10 + a.heroes.reduce((n, h) => n + skill[h.hero], 0)
+    // La moyenne jouée est bruitée ; seul le combat attendu est fiable.
+    const noise = calls.length % 2 === 0 || body.runs === DEEP_RUNS ? 0 : 20000
+    return {
+      winner: "defender", win: { attacker: 0, defender: 100, draw: 0 }, runs: body.runs as number, attackerLost: 1, defenderLost: score + noise,
+      attackerTroops: null, defenderTroops: null, actual: null, expected: { attackerLost: 1, defenderLost: score },
+      cards: Object.fromEntries(a.heroes.map((h) => [h.hero, card(h.hero, h.star)])),
+    }
+  }
+
+  it("a better-statted hero wins, a weaker one does not take the old hero's stats", async () => {
+    const calls: Record<string, unknown>[] = []
+    const r = await findBest(raw(), catalog, opts(9), { sim: sim(calls) })
+    assert.equal(r.ownStats, true)
+    // Lotte : −3000 de compétence, +4000 de stats. Hilde : +1000 de compétence, −5200 de stats.
+    assert.deepEqual(r.heroes, ["Lotte", "Petra", "Yang"])
+    assert.equal(r.best.defenderLost! - r.real.defenderLost!, 1000)
+    assert.ok(calls.length <= estimateCalls(raw(), catalog, opts(9)) + 1)
+  })
+
+  it("troop ratios are settled over 1 000 fights, not on the expected fight", async () => {
+    // Le combat attendu surestime une armée sans archers ; les combats joués, non.
+    const base = sim([])
+    const tricky = async (body: Record<string, unknown>): Promise<SimResult> => {
+      const r = await base(body)
+      const t = (body.attacker as { troops: { type: string }[] }).troops
+      const noArcher = !t.some((x) => x.type === "archer")
+      return { ...r, defenderLost: r.expected!.defenderLost - (noArcher ? 5000 : 0), expected: { attackerLost: 1, defenderLost: r.expected!.defenderLost + (noArcher ? 9000 : 0) } }
+    }
+    const r = await findBest(raw(), catalog, opts(9), { sim: tricky })
+    assert.ok(r.mix.archer > 0, JSON.stringify(r.mix))
+  })
+
+  it("the player's own star level counts", async () => {
+    const r = await findBest(raw(), catalog, { ...opts(9), levelsOf: () => ({ star: 20 }) }, { sim: sim([]) })
+    assert.deepEqual(r.heroes, ["Triton", "Petra", "Yang"], "Lotte at 20 / 30 is worse than the hero in the report")
+    assert.equal(r.same, true)
   })
 })

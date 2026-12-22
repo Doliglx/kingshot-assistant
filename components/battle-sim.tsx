@@ -106,7 +106,7 @@ export function BattleSimModule() {
   const [showOptions, setShowOptions] = useState(false)
 
   const [running, setRunning] = useState(false)
-  const [phase, setPhase] = useState<SearchPhase>("heroes")
+  const [phase, setPhase] = useState<SearchPhase>("stats")
   const [done, setDone] = useState(0)
   const [total, setTotal] = useState(0)
   const [best, setBest] = useState<{ config: BestConfig; at: number; cached: boolean } | null>(null)
@@ -172,7 +172,7 @@ export function BattleSimModule() {
 
   /** Clé du résultat gardé : le rapport et toutes les options qui changent la recherche. */
   const bestKey = (mailId: string) =>
-    `sim-best:${mailId}:${hashText(
+    `sim-best2:${mailId}:${hashText(
       JSON.stringify({ gen, excluded: [...excluded].sort(), joinerLv, starLv, widgetLv, roster: useMine ? roster : null })
     )}`
 
@@ -557,7 +557,7 @@ export function BattleSimModule() {
                       {T.bestCached(new Date(best.at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }))}
                     </p>
                   )}
-                  <p className="text-xs leading-relaxed text-muted-foreground">{T.bestCaveat}</p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{best.config.ownStats ? T.bestCaveat : T.bestCaveatNoStats}</p>
                 </div>
               </div>
             )}
