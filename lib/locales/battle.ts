@@ -77,7 +77,39 @@ export interface BattleText {
   rerun: string
   restart: string
   catalogNeeded: string
+  duelTitle: string
+  duelIntro: string
+  duelFirst: string
+  duelSecond: string
+  duelHero: (label: string, gen: number) => string
+  duelJoiners: string
+  duelJoinersReport: string
+  duelJoinersBest: string
+  duelLevels: string
+  duelLevelsSame: string
+  duelLevelsMine: string
+  duelStart: string
+  duelWait: string
+  duelCost: (calls: number, minutes: number) => string
+  duelStopped: string
+  duelPhase: { stats: string; joiners: string; balance: string; fights: string }
+  duelAll: (name: string) => string
+  duelAllTie: string
+  duelDepends: (type: string) => string
+  duelTie: string
+  duelBetter: (name: string) => string
+  duelRows: (type: string) => string
+  duelRowsHint: string
+  duelNotClose: string
+  duelReport: string
+  duelWith: (name: string) => string
+  duelDouble: (name: string, skills: string) => string
+  duelCaveat: string
+  duelCaveatNoStats: string
 }
+
+/** « de cavalerie », « d'infanterie », « d'archers ». */
+const ofType = (type: string) => (/^[aeiou]/.test(type) ? `d'${type}` : `de ${type}`)
 
 export const BATTLE_TEXT: Record<Lang, BattleText> = {
   en: {
@@ -160,6 +192,38 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     rerun: "Search again with these options",
     restart: "Search again",
     catalogNeeded: "The simulator's hero list could not be read.",
+    duelTitle: "Compare two heroes",
+    duelIntro: "Puts two heroes in the same leader slot of this report, with the same gear and the same troops, to see which one does better.",
+    duelFirst: "First hero",
+    duelSecond: "Second hero",
+    duelHero: (label, gen) => `${label} · gen ${gen}`,
+    duelJoiners: "Joiners",
+    duelJoinersReport: "From the report",
+    duelJoinersBest: "Best for each hero",
+    duelLevels: "Hero levels",
+    duelLevelsSame: "Same for both",
+    duelLevelsMine: "My heroes",
+    duelStart: "Compare",
+    duelWait: "A search is already running. Wait for it to end or stop it.",
+    duelCost: (n, min) => `About ${n} simulations, about ${min} min. Each one counts in your daily request quota.`,
+    duelStopped: "Comparison stopped.",
+    duelPhase: { stats: "Hero stats", joiners: "Best joiners", balance: "Setting up close fights", fights: "Fights (1,000 each)" },
+    duelAll: (name) => `${name} is better at every share tested.`,
+    duelAllTie: "No clear difference between these two heroes.",
+    duelDepends: (type) => `It depends on the share of ${type}:`,
+    duelTie: "Even",
+    duelBetter: (name) => `${name} is better`,
+    duelRows: (type) => `By share of ${type}`,
+    duelRowsHint:
+      "Attacker's win chance, then average losses dealt, over 1,000 fights. On each row the enemy's size is set so that the fight is close with the first hero: compare the two heroes on the same row, not the rows with each other.",
+    duelNotClose: "No enemy size tested gives a close fight here.",
+    duelReport: "With the report's armies",
+    duelWith: (name) => `With ${name}`,
+    duelDouble: (name, skills) => `${name} as leader: ${skills} is also brought by a joiner and does not stack in the simulator, so one joiner slot is lost.`,
+    duelCaveat:
+      "Simulator results, not a guarantee in game. Below about 4 points of win chance, a gap can be down to luck and is shown as even. Leader skills are set to their maximum for both heroes. The other troop types keep the report's proportions between them.",
+    duelCaveatNoStats:
+      "Simulator results, not a guarantee in game. This report does not let the heroes' stats be swapped: both heroes are tested with the stats of the report, so only their skills are compared.",
   },
   fr: {
     reportTitle: "Rapport de combat",
@@ -241,5 +305,37 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     rerun: "Relancer avec ces options",
     restart: "Relancer",
     catalogNeeded: "La liste des héros du simulateur n'a pas pu être lue.",
+    duelTitle: "Comparer deux héros",
+    duelIntro: "Met deux héros à la même place de leader dans ce rapport, avec le même équipement et les mêmes troupes, pour voir lequel fait mieux.",
+    duelFirst: "Premier héros",
+    duelSecond: "Second héros",
+    duelHero: (label, gen) => `${label} · gén. ${gen}`,
+    duelJoiners: "Joiners",
+    duelJoinersReport: "Ceux du rapport",
+    duelJoinersBest: "Les meilleurs pour chacun",
+    duelLevels: "Niveaux des héros",
+    duelLevelsSame: "Identiques",
+    duelLevelsMine: "Mes héros",
+    duelStart: "Comparer",
+    duelWait: "Une recherche est déjà en cours. Attends sa fin ou arrête-la.",
+    duelCost: (n, min) => `Environ ${n} simulations, environ ${min} min. Chacune compte dans ton quota quotidien.`,
+    duelStopped: "Comparaison arrêtée.",
+    duelPhase: { stats: "Stats des héros", joiners: "Meilleurs joiners", balance: "Réglage de combats serrés", fights: "Combats (1 000 chacun)" },
+    duelAll: (name) => `${name} fait mieux à toutes les parts testées.`,
+    duelAllTie: "Pas de différence nette entre ces deux héros.",
+    duelDepends: (type) => `Ça dépend de la part ${ofType(type)} :`,
+    duelTie: "Équivalents",
+    duelBetter: (name) => `${name} fait mieux`,
+    duelRows: (type) => `Selon la part ${ofType(type)}`,
+    duelRowsHint:
+      "Chances de victoire de l'attaquant, puis pertes infligées en moyenne, sur 1 000 combats. À chaque ligne, l'effectif ennemi est réglé pour que le combat soit serré avec le premier héros : compare les deux héros sur une même ligne, pas les lignes entre elles.",
+    duelNotClose: "Aucun effectif ennemi testé ne donne un combat serré ici.",
+    duelReport: "Avec les armées du rapport",
+    duelWith: (name) => `Avec ${name}`,
+    duelDouble: (name, skills) => `${name} en leader : ${skills} est aussi apportée par un joiner et ne se cumule pas dans le simulateur, donc une place de joiner est perdue.`,
+    duelCaveat:
+      "Résultats du simulateur, pas une garantie en jeu. En dessous d'environ 4 points de victoire, un écart peut venir du hasard et s'affiche comme équivalent. Les compétences de leader sont au maximum pour les deux héros. Les autres types de troupes gardent entre eux les proportions du rapport.",
+    duelCaveatNoStats:
+      "Résultats du simulateur, pas une garantie en jeu. Ce rapport ne permet pas d'échanger les stats des héros : les deux sont testés avec les stats du rapport, donc seules leurs compétences sont comparées.",
   },
 }

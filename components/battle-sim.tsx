@@ -20,6 +20,7 @@ import {
   availableHeroes,
   cleanMailId,
   extractRequest,
+  hashText,
   isRally,
   levelInput,
   mixFromPercents,
@@ -41,6 +42,7 @@ import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { BATTLE_TEXT } from "@/lib/locales/battle"
 import { HEROES_TEXT } from "@/lib/locales/heroes"
 import { HeroAvatar, HeroStrip } from "@/components/hero-avatar"
+import { HeroDuel } from "@/components/hero-duel"
 import { TroopIcon } from "@/components/troop-icon"
 import { useRoster } from "@/components/hero-roster-panel"
 import { ownedCount, rosterGeneration } from "@/lib/hero-roster"
@@ -67,13 +69,6 @@ interface Tried {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const pct = (x: number) => Math.round(x * 100)
 const kindOf = (e: unknown): ApiErrorKind => (e instanceof ApiError ? e.kind : "network")
-
-/** Empreinte courte d'un texte (clé de cache des options de recherche). */
-function hashText(s: string): string {
-  let h = 5381
-  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
-  return h.toString(36)
-}
 
 export function BattleSimModule() {
   const { lang, locale } = useSettings()
@@ -106,6 +101,9 @@ export function BattleSimModule() {
   const [showOptions, setShowOptions] = useState(false)
 
   const [running, setRunning] = useState(false)
+  const [dueling, setDueling] = useState(false)
+  /** Une seule série de simulations à la fois. */
+  const locked = running || dueling
   const [phase, setPhase] = useState<SearchPhase>("stats")
   const [done, setDone] = useState(0)
   const [total, setTotal] = useState(0)
@@ -211,7 +209,8 @@ export function BattleSimModule() {
     if (deep) at = Math.max(at, p.nextDeep)
     p.next = at + GAP_MS
     if (deep) p.nextDeep = at + DEEP_GAP_MS
-    if (at > now) await sleep(at - now)
+    // Attente par petits pas : un arrêt répond tout de suite, même pour un appel prévu plus tard.
+    for (let left = at - now; left > 0 && !stopped(); left = at - Date.now()) await sleep(Math.min(left, 200))
     if (stopped()) throw new Error("stopped")
     const r = await simulate(body, tk, stopped)
     memoRef.current.set(key, r)
@@ -229,7 +228,7 @@ export function BattleSimModule() {
 
   /** Meilleure configuration : celle gardée pour ces options si elle existe, sinon une nouvelle recherche. */
   const runBest = async (force: boolean) => {
-    if (!token || !base || !catalog || running) return
+    if (!token || !base || !catalog || locked) return
     const opts = searchOptions()
     if (!opts) return
     const key = bestKey(base.mailId)
@@ -271,7 +270,7 @@ export function BattleSimModule() {
 
   const loadReport = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (!token || busy || running) return
+    if (!token || busy || locked) return
     const id = cleanMailId(mailInput)
     if (id === null) {
       setInputError(T.invalidMail)
@@ -314,7 +313,7 @@ export function BattleSimModule() {
   const typedOk = !!typedMix && !!base && TROOP_TYPES.every((k) => typedMix[k] === 0 || base.totals[k] > 0)
 
   const runManual = async () => {
-    if (!token || !base || !typedMix || manualBusy || running) return
+    if (!token || !base || !typedMix || manualBusy || locked) return
     setManualBusy(true)
     setManualError(null)
     try {
@@ -361,7 +360,7 @@ export function BattleSimModule() {
         ) : (
           <p className="text-xs leading-relaxed text-muted-foreground">{HT.simEmpty}</p>
         )}
-        <Button type="button" variant="outline" onClick={() => openSettingsSection("heroes")} disabled={running} className="h-10 w-full">
+        <Button type="button" variant="outline" onClick={() => openSettingsSection("heroes")} disabled={locked} className="h-10 w-full">
           {HT.simButton}
         </Button>
       </div>
@@ -434,7 +433,7 @@ export function BattleSimModule() {
             })}
         </div>
       </div>
-      <Button type="button" onClick={() => void runBest(true)} disabled={!token || !levelsOk || running || manualBusy} className="h-11 w-full">
+      <Button type="button" onClick={() => void runBest(true)} disabled={!token || !levelsOk || locked || manualBusy} className="h-11 w-full">
         {T.rerun}
       </Button>
     </div>
@@ -462,7 +461,7 @@ export function BattleSimModule() {
               onChange={(e) => setMailInput(e.target.value.replace(/\D/g, "").slice(0, 25))}
               className="h-11 flex-1"
             />
-            <Button type="submit" disabled={!token || busy || running || mailInput === ""} className="h-11 shrink-0 px-5">
+            <Button type="submit" disabled={!token || busy || locked || mailInput === ""} className="h-11 shrink-0 px-5">
               {busy ? T.simulating : T.simulate}
             </Button>
           </form>
@@ -501,7 +500,7 @@ export function BattleSimModule() {
             {bestMessage && (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">{bestMessage}</p>
-                <Button type="button" onClick={() => void runBest(true)} disabled={!token || running} className="h-11 w-full">
+                <Button type="button" onClick={() => void runBest(true)} disabled={!token || locked} className="h-11 w-full">
                   {T.restart}
                 </Button>
               </div>
@@ -572,6 +571,29 @@ export function BattleSimModule() {
         </Card>
       )}
 
+      {base && catalog && token && (
+        <HeroDuel
+          key={base.mailId}
+          mailId={base.mailId}
+          request={base.request}
+          catalog={catalog}
+          roster={roster}
+          joinerPool={availableHeroes(catalog, gen, excluded)}
+          joinerLevel={joinerLv ?? 5}
+          T={T}
+          locale={locale}
+          locked={locked || manualBusy}
+          running={dueling}
+          onRunning={setDueling}
+          startRun={() => {
+            const run = ++runRef.current
+            return (body) => paced(body, token, run)
+          }}
+          onStop={stopSearch}
+          errorOf={(e) => errorText(kindOf(e))}
+        />
+      )}
+
       {base && (
         <Card className="gap-3 border-border/50 bg-card py-4">
           <CardContent className="space-y-4 px-4">
@@ -623,7 +645,7 @@ export function BattleSimModule() {
               ))}
             </div>
             <p className={typedSum === 100 ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{T.sum(typedSum)}</p>
-            <Button type="button" onClick={runManual} disabled={!token || !typedOk || manualBusy || running} className="h-11 w-full">
+            <Button type="button" onClick={runManual} disabled={!token || !typedOk || manualBusy || locked} className="h-11 w-full">
               {manualBusy ? T.simulating : T.simulateMix}
             </Button>
             {manualError && <p className="text-sm text-destructive">{manualError}</p>}

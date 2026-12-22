@@ -50,12 +50,24 @@ export interface SimResult {
    * La moyenne de 100 combats, elle, bouge de quelques % entre deux requêtes équivalentes.
    */
   expected: { attackerLost: number; defenderLost: number } | null
+  /** Compétences de l'attaquant en double qui ne se cumulent pas, d'après les notes du simulateur. */
+  notStacking?: string[]
   /** Fiche de stats de chaque héros de l'attaquant (étoiles, arme et équipement compris), par nom. */
   cards: Record<string, HeroCard>
   attackerTroops: number | null
   defenderTroops: number | null
   /** Ce qui s'est vraiment passé (seulement quand on simule un rapport). */
   actual: { winner: Side | null; attackerLost: number | null; defenderLost: number | null } | null
+}
+
+/** « Attacker: duplicate Evil Eye (500164) does not stack… » → « Evil Eye ». */
+function parseNotStacking(notes: unknown): string[] {
+  const out = new Set<string>()
+  for (const n of arr(notes)) {
+    const m = typeof n === "string" ? /^Attacker: duplicate (.+?) \(\d+\) does not stack/.exec(n) : null
+    if (m) out.add(m[1])
+  }
+  return [...out]
 }
 
 export function parseSimResult(raw: unknown): SimResult {
@@ -74,6 +86,7 @@ export function parseSimResult(raw: unknown): SimResult {
     attackerLost: num(obj(runs.attacker_lost).mean),
     defenderLost: num(obj(runs.defender_lost).mean),
     expected: expA !== null && expD !== null ? { attackerLost: expA, defenderLost: expD } : null,
+    notStacking: parseNotStacking(o.notes),
     cards: parseCards(obj(obj(o.applied).attacker).heroes),
     attackerTroops: num(obj(exp.attacker).troops),
     defenderTroops: num(obj(exp.defender).troops),
@@ -423,4 +436,11 @@ export function shiftStats(request: Rec, swaps: readonly HeroSwap[]): Rec {
   }
   if (isRally(request)) for (const key of RALLY_WIDGET_BUFFS) delete buffs[key]
   return { ...request, attacker: { ...attacker, bonus: { ...bonus, buffs } } }
+}
+
+/** Empreinte courte d'un texte (clé de cache des options). */
+export function hashText(s: string): string {
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0
+  return h.toString(36)
 }

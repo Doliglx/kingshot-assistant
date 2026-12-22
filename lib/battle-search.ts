@@ -97,12 +97,50 @@ export function estimateCalls(request: Rec, catalog: SimCatalog, opts: SearchOpt
   const perSlot = heroes.map((h) => heroCandidates(catalog, h, heroes.map(heroName), opts.leaders).length)
   // Fiches lues par lots (un candidat par place), puis un essai par candidat.
   const heroCalls = 1 + (canShiftStats(request) ? Math.max(0, ...perSlot) : 0) + perSlot.reduce((a, b) => a + b, 0)
-  const pool = joinerCandidates(catalog, opts.joinerPool)
-  const joinerCalls = isRally(request)
-    ? 1 + pool.length + Math.min(JOINER_SHORTLIST, pool.length) * Math.max(0, catalog.joinersCounted - 1)
-    : 0
+  const joinerCalls = isRally(request) ? joinerCallCount(catalog, opts) : 0
   const mixCalls = gridMixes(0.2, typesIn(typeTotals(request))).length + 12
   return 1 + heroCalls + joinerCalls + mixCalls + 1 + MIX_FINALISTS
+}
+
+/** Nombre de simulations de `searchJoiners`, au plus. */
+export function joinerCallCount(catalog: SimCatalog, opts: Pick<SearchOptions, "joinerPool">): number {
+  const pool = joinerCandidates(catalog, opts.joinerPool)
+  return 1 + pool.length + Math.min(JOINER_SHORTLIST, pool.length) * Math.max(0, catalog.joinersCounted - 1)
+}
+
+/**
+ * La meilleure équipe de joiners pour cette armée : sans joiner, chacun seul, puis l'équipe tour par tour.
+ * Un joiner n'est gardé que s'il améliore le résultat (un double qui ne se cumule pas est écarté).
+ */
+export async function searchJoiners(
+  current: Rec,
+  catalog: SimCatalog,
+  opts: Pick<SearchOptions, "joinerPool" | "joinerLevel">,
+  step: (body: Rec, phase: "joiners" | "team") => Promise<SimResult>
+): Promise<{ team: Joiner[]; result: SimResult }> {
+  const level = opts.joinerLevel
+  const none = await step(withJoiners(current, [], QUICK_RUNS), "joiners")
+  const solo: { hero: string; result: SimResult }[] = []
+  for (const cand of joinerCandidates(catalog, opts.joinerPool)) {
+    solo.push({ hero: cand.name, result: await step(withJoiners(current, [{ hero: cand.name, level }], QUICK_RUNS), "joiners") })
+  }
+  solo.sort(byExpected)
+  if (solo.length === 0 || !betterExpected(solo[0].result, none)) return { team: [], result: none }
+  const shortlist = solo.slice(0, JOINER_SHORTLIST).map((x) => x.hero)
+  let team: Joiner[] = [{ hero: solo[0].hero, level }]
+  let result = solo[0].result
+  for (let k = 1; k < catalog.joinersCounted; k++) {
+    let pick: { team: Joiner[]; result: SimResult } | null = null
+    for (const hero of shortlist) {
+      const trial = [...team, { hero, level }]
+      const r = await step(withJoiners(current, trial, QUICK_RUNS), "team")
+      if (!pick || betterExpected(r, pick.result)) pick = { team: trial, result: r }
+    }
+    if (!pick || !betterExpected(pick.result, result)) break
+    team = pick.team
+    result = pick.result
+  }
+  return { team, result }
 }
 
 export async function findBest(request: Rec, catalog: SimCatalog, opts: SearchOptions, hooks: SearchHooks): Promise<BestConfig> {
@@ -182,41 +220,17 @@ export async function findBest(request: Rec, catalog: SimCatalog, opts: SearchOp
   let current = withLeaders(heroes)
   let currentRes = heroRes
 
-  // 2. Joiners (ralliement) : sans joiner, chacun seul, puis l'équipe tour par tour.
-  //    Un joiner n'est gardé que s'il améliore le résultat (un double qui ne se cumule pas est écarté).
+  // 2. Joiners (ralliement).
   let joiners = realJoiners
   if (rally) {
-    phase = "joiners"
-    const none = await step(withJoiners(current, [], QUICK_RUNS))
-    const pool = joinerCandidates(catalog, opts.joinerPool)
-    const solo: { hero: string; result: SimResult }[] = []
-    for (const cand of pool) {
-      solo.push({ hero: cand.name, result: await step(withJoiners(current, [{ hero: cand.name, level: opts.joinerLevel }], QUICK_RUNS)) })
-    }
-    solo.sort(byExpected)
-    const shortlist = solo.slice(0, JOINER_SHORTLIST).map((x) => x.hero)
-    phase = "team"
-    let team: Joiner[] = []
-    let teamRes = none
-    if (solo.length > 0 && betterExpected(solo[0].result, none)) {
-      team = [{ hero: solo[0].hero, level: opts.joinerLevel }]
-      teamRes = solo[0].result
-      for (let k = 1; k < catalog.joinersCounted; k++) {
-        let pick: { team: Joiner[]; result: SimResult } | null = null
-        for (const hero of shortlist) {
-          const trial = [...team, { hero, level: opts.joinerLevel }]
-          const r = await step(withJoiners(current, trial, QUICK_RUNS))
-          if (!pick || betterExpected(r, pick.result)) pick = { team: trial, result: r }
-        }
-        if (!pick || !betterExpected(pick.result, teamRes)) break
-        team = pick.team
-        teamRes = pick.result
-      }
-    }
+    const found = await searchJoiners(current, catalog, opts, (body, p) => {
+      phase = p
+      return step(body)
+    })
     // Les joiners du rapport restent s'ils font mieux que l'équipe trouvée.
-    if (betterExpected(teamRes, currentRes)) {
-      joiners = team
-      currentRes = teamRes
+    if (betterExpected(found.result, currentRes)) {
+      joiners = found.team
+      currentRes = found.result
     }
     current = withJoiners(current, joiners, QUICK_RUNS)
   }
