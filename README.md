@@ -27,7 +27,7 @@ Everything is built around how the game is actually played: you type the numbers
 | **Resource Chests** | Tells you what a stack of level 1–3 chests is worth, opened for a single resource or balanced across all four. |
 | **Frakinator** | Finds the infantry / cavalry / archer mix that maximises the damage score of a Bear Trap rally, from the leader's attack and lethality. Bear Trap only: see below. |
 | **March Ratio** | Splits a troop count by percentage. The three numbers always add up to the total. |
-| **Buff & Debuff** | Shows the real stat after a modifier. Stats multiply, so +10 % on a +200 % stat is +230 %, not +210 %. |
+| **Buff & Debuff** | Shows the real stat after a modifier. A buff adds to the special bonuses already active (city, pet, widgets), then multiplies the stat: +15 % on top of 27 % is worth +11.8 %. A debuff divides: −20 % removes 16.7 %. |
 | **Gather Time** | Converts the gathering time shown in game into the time you'd get with more speed bonus, and when it finishes. |
 | **Rally Timer** *(beta)* | Works out when each rally leader must launch so that everyone lands together. |
 | **Auto Clicker** *(test, Android)* | Taps the screen for you: one point in a loop, or a saved sequence of points. |

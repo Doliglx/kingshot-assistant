@@ -171,6 +171,11 @@ export interface AppText {
     modValue: string
     quick: string
     formula: string
+    formulaDebuff: string
+    active: string
+    activeHint: string
+    realEffect: string
+    realEffectDesc: string
     statInitial: string
     startValue: string
     buffApplied: string

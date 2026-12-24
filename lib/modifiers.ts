@@ -1,13 +1,21 @@
 // Small game formulas shared by the calculators.
 
 /**
- * Stats multiply: a +10 % buff on a stat shown as +200 % gives
- * (1 + 2.00) × (1 + 0.10) − 1 = +230 %, not +210 %.
- * Pass a negative modifier for a debuff.
+ * Real stat after a buff or a debuff, as the game's battle reports compute it
+ * (checked on the 24 stat lines of one report, within 0.05).
+ *
+ * Buff: special bonuses (city, pet, widgets…) add up with each other, then multiply the rest.
+ * The stat shown already includes the active ones, so +15 % on top of 27 % already active is
+ * worth 1.42 / 1.27 = +11.8 %, not +15 %. `activePct` is the sum of those active bonuses.
+ *
+ * Debuff (negative modifier): the game divides. −20 % gives 1 / 1.20 = −16.7 %, not −20 %.
  */
-export function applyModifier(initialPct: number, modifierPct: number) {
-  const finalStat = ((1 + initialPct / 100) * (1 + modifierPct / 100) - 1) * 100
-  return { finalStat, variation: finalStat - initialPct }
+export function applyModifier(initialPct: number, modifierPct: number, activePct = 0) {
+  const stat = 1 + initialPct / 100
+  const active = 1 + Math.max(0, activePct) / 100
+  const factor = modifierPct >= 0 ? (active + modifierPct / 100) / active : 1 / (1 - modifierPct / 100)
+  const finalStat = (stat * factor - 1) * 100
+  return { finalStat, variation: finalStat - initialPct, realPct: (factor - 1) * 100 }
 }
 
 /**

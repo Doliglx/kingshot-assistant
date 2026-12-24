@@ -16,11 +16,12 @@ export function BuffDebuffCalculator() {
   const [initialStat, setInitialStat] = useState(0)
   const [modType, setModType] = useState<"buff" | "debuff">("buff")
   const [modValue, setModValue] = useState(0)
+  const [active, setActive] = useState(0)
 
   const isBuff = modType === "buff"
   const results = useMemo(
-    () => applyModifier(initialStat, isBuff ? modValue : -modValue),
-    [initialStat, isBuff, modValue]
+    () => applyModifier(initialStat, isBuff ? modValue : -modValue, active),
+    [initialStat, isBuff, modValue, active]
   )
   const up = results.variation >= 0
   const Trend = isBuff ? TrendingUp : TrendingDown
@@ -120,9 +121,31 @@ export function BuffDebuffCalculator() {
             </div>
           </div>
 
+          {/* Ces bonus ne changent que l'effet d'un buff : un malus divise la stat, quels qu'ils soient. */}
+          {isBuff && (
+            <div className="mb-6 space-y-2">
+              <Label htmlFor="buff-active" className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Percent className="h-4 w-4" />
+                {t.buff.active}
+              </Label>
+              <Input
+                id="buff-active"
+                type="number"
+                min={0}
+                step="0.1"
+                inputMode="decimal"
+                value={active || ""}
+                onChange={(e) => setActive(toPercent(e.target.value))}
+                className="border-border/50 bg-input font-mono text-xl"
+                placeholder="0"
+              />
+              <p className="text-xs leading-relaxed text-muted-foreground">{t.buff.activeHint}</p>
+            </div>
+          )}
+
           <div className="flex items-center gap-2 rounded-lg bg-secondary/50 p-4">
             <Calculator className="h-5 w-5 shrink-0 text-primary" />
-            <span className="text-sm text-muted-foreground">{t.buff.formula}</span>
+            <span className="text-sm text-muted-foreground">{isBuff ? t.buff.formula : t.buff.formulaDebuff}</span>
           </div>
         </CardContent>
       </Card>
@@ -150,6 +173,14 @@ export function BuffDebuffCalculator() {
               sub={t.buff.modifier}
               value={`${isBuff ? "+" : "−"}${modValue.toFixed(1)}%`}
               tint={isBuff ? "text-green-400" : "text-red-400"}
+            />
+            <Row
+              icon={<Calculator className="h-5 w-5 text-primary" />}
+              bg="bg-primary/15"
+              title={t.buff.realEffect}
+              sub={t.buff.realEffectDesc}
+              value={`${results.realPct >= 0 ? "+" : "−"}${Math.abs(results.realPct).toFixed(1)}%`}
+              tint={results.realPct >= 0 ? "text-green-400" : "text-red-400"}
             />
             <Row
               icon={<ResultTrend className={`h-5 w-5 ${up ? "text-green-400" : "text-red-400"}`} />}

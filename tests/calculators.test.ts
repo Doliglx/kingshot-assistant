@@ -40,12 +40,29 @@ describe("march ratio", () => {
 })
 
 describe("buff / debuff", () => {
-  it("multiplies instead of adding", () => {
+  const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`)
+
+  it("multiplies the stat when no special bonus is active", () => {
     const buff = applyModifier(200, 10)
-    assert.ok(Math.abs(buff.finalStat - 230) < 1e-9)
-    assert.ok(Math.abs(buff.variation - 30) < 1e-9)
-    const debuff = applyModifier(200, -10)
-    assert.ok(Math.abs(debuff.finalStat - 170) < 1e-9)
+    near(buff.finalStat, 230)
+    near(buff.variation, 30)
+    near(buff.realPct, 10)
+  })
+  it("adds the buff to the special bonuses already active", () => {
+    // 15 % on top of 27 %: 1.42 / 1.27 = +11.81 %.
+    const buff = applyModifier(1000, 15, 27)
+    near(buff.realPct, 11.811, 0.001)
+    near(buff.finalStat, (11 * 1.42) / 1.27 * 100 - 100)
+  })
+  it("divides for a debuff", () => {
+    const debuff = applyModifier(200, -20)
+    near(debuff.finalStat, 150)
+    near(debuff.realPct, -16.6667, 0.001)
+    near(applyModifier(200, -20, 27).finalStat, 150)
+  })
+  it("changes nothing with a modifier of 0", () => {
+    near(applyModifier(1234.5, 0, 30).finalStat, 1234.5, 1e-6)
+    near(applyModifier(1234.5, -0).variation, 0, 1e-6)
   })
 })
 
