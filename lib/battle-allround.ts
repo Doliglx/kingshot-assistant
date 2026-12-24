@@ -8,7 +8,6 @@ import {
   canShiftStats,
   heroCandidates,
   heroName,
-  isRally,
   joinerCandidates,
   joinersOf,
   leaderHeroes,
@@ -21,6 +20,7 @@ import {
   typesIn,
   withHeroes,
   withJoiners,
+  usesJoiners,
   type Camp,
   type CatalogHero,
   type HeroCard,
@@ -143,7 +143,7 @@ export function estimateAllRound(request: Rec, camp: Camp, catalog: SimCatalog, 
   const heroes = slots.reduce((a, s) => a + s, 0) * FAST.length + trios * FAST.length + TRIOS_KEPT * (n - FAST.length)
   const pool = joinerCandidates(catalog, opts.joinerPool).length
   const kept = Math.min(JOINERS_KEPT, pool)
-  const joiners = isRally(request) && pool > 0 ? pool + catalog.joinersCounted * kept * FAST.length : 0
+  const joiners = usesJoiners(request, camp) && pool > 0 ? pool + catalog.joinersCounted * kept * FAST.length : 0
   const mixes = usableMixes(typesIn(sideTotals(request, camp)), mixOf(sideTotals(request, camp))).length
   return { quick: Math.max(3, ...slots) + n * (BALANCE_CALLS + 2 * REBALANCE_CALLS) + heroes + joiners + mixes * 3, deep: n * (1 + MIXES_KEPT) }
 }
@@ -176,7 +176,7 @@ export async function searchAllRound(
   }
   hooks.progress?.(phase, 0, total)
 
-  const rally = isRally(request)
+  const rally = usesJoiners(request, camp)
   const nowHeroes = leaderHeroes(request, camp)
   const enemyHeroes = leaderHeroes(request, enemy)
   const nowJoiners = joinersOf(request, camp)

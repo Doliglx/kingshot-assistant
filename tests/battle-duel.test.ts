@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { parseCatalog, parseSimResult, type SimResult } from "../lib/battle-logic"
-import { compareHeroes, duelHeroes, duelTypes, duelVerdict, estimateDuel, mixForShare, scaleDefender, type DuelOptions } from "../lib/battle-duel"
+import { duplicatesOf, parseCatalog, parseSimResult, type SimResult } from "../lib/battle-logic"
+import { scaleArmy } from "../lib/battle-lab"
+import { mirrored, mirrorRequest } from "./mirror"
+import { compareHeroes, duelHeroes, duelTypes, duelVerdict, estimateDuel, mixForShare, type DuelOptions } from "../lib/battle-duel"
 
 type Rec = Record<string, unknown>
 const J = (n: string) => [{ name: n, joiner: true, modelled: true }]
@@ -88,7 +90,7 @@ describe("duel setup", () => {
     assert.equal(mixForShare({ infantry: 0, cavalry: 1, archer: 0 }, "cavalry", 0.5), null)
   })
   it("scales only the defender", () => {
-    const r = scaleDefender(request(), 0.5) as { defender: { troops: { count: number }[] }; attacker: unknown }
+    const r = scaleArmy(request(), "defender", 0.5, 100) as { defender: { troops: { count: number }[] }; attacker: unknown }
     assert.equal(r.defender.troops[0].count, 1500000)
     assert.deepEqual(r.attacker, request().attacker)
   })
@@ -120,8 +122,8 @@ describe("compareHeroes", () => {
 
   it("reports a joiner skill that does not stack with the leader's", async () => {
     const d = await compareHeroes(request(["Petra", "Chenko"]), catalog, "cavalry", "Petra", "Thrud", opts(), { sim: fakeSim([]) })
-    assert.deepEqual(d.report.a.notStacking, ["Evil Eye"])
-    assert.deepEqual(d.report.b.notStacking, [])
+    assert.deepEqual(duplicatesOf(d.report.a, "attacker"), ["Evil Eye"])
+    assert.deepEqual(duplicatesOf(d.report.b, "attacker"), [])
   })
 
   it("finds joiners for each hero, without a useless duplicate", async () => {
@@ -133,5 +135,19 @@ describe("compareHeroes", () => {
   it("still compares skills when the report's stats cannot be swapped", async () => {
     const d = await compareHeroes(request(["Chenko"], false), catalog, "cavalry", "Petra", "Thrud", opts(), { sim: fakeSim([]) })
     assert.equal(d.ownStats, false)
+  })
+
+  it("gives the same answer for player 2 when the armies are exchanged", async () => {
+    const o = opts({ bestJoiners: true })
+    const a = await compareHeroes(request(), catalog, "cavalry", "Petra", "Thrud", o, { sim: fakeSim([]) })
+    const mirror = mirrorRequest(request())
+    assert.deepEqual(duelTypes(mirror, catalog, "defender"), ["infantry", "cavalry", "archer"])
+    assert.deepEqual(duelTypes(mirror, catalog), [], "player 1 has no hero there")
+    const d = await compareHeroes(mirror, catalog, "cavalry", "Petra", "Thrud", { ...o, camp: "defender" }, { sim: mirrored(fakeSim([])) })
+    assert.equal(d.camp, "defender")
+    assert.equal(d.ownStats, true)
+    assert.deepEqual(d.joiners, a.joiners)
+    assert.deepEqual(d.rows.map((r) => r.a.win.defender), a.rows.map((r) => r.a.win.attacker))
+    assert.deepEqual(d.rows.map((r) => duelVerdict(r.a, r.b, "defender")), a.rows.map((r) => duelVerdict(r.a, r.b)))
   })
 })

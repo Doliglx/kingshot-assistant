@@ -18,7 +18,6 @@ export interface BattleLabText {
 
   manualOpen: string
   manualClose: string
-  manualTitle: string
   manualIntro: string
   manualBattle: string
   manualBattles: Record<ManualBattle, string>
@@ -34,8 +33,6 @@ export interface BattleLabText {
   manualJoiner: (n: number) => string
   manualBare: string
   manualBareHint: string
-  manualSpecial: string
-  manualSpecialHint: string
   manualSubmit: string
   manualMissing: string
   manualProblem: {
@@ -44,7 +41,7 @@ export interface BattleLabText {
     tier: (troop: string, maxTier: number, maxTg: number) => string
     widget: (troop: string) => string
     stat: (stat: string) => string
-    special: string
+    bonus: (name: string) => string
   }
   manualLoaded: string
 
@@ -57,7 +54,6 @@ export interface BattleLabText {
 
   statsTitle: string
   statsIntro: (points: number) => string
-  statsCamp: string
   statsStart: string
   statsProgress: string
   statsUnit: (value: string) => string
@@ -67,7 +63,6 @@ export interface BattleLabText {
 
   allTitle: string
   allIntro: string
-  allCamp: Record<Camp, string>
   allStart: string
   allPhase: Record<AllRoundPhase, string>
   allAverage: string
@@ -95,14 +90,13 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
 
     manualOpen: "No mail ID? Enter the fight by hand",
     manualClose: "Close the manual entry",
-    manualTitle: "Fight entered by hand",
     manualIntro:
-      "For a report whose ID cannot be read, or a fight that has not happened yet. Copy both armies and the stats from the report's Bonus Details. What you type is kept on this phone.",
+      "For a report whose ID cannot be read, or a fight that has not happened yet. Copy both armies and the stats from the report's Bonus Details. The level is the one written on the icon, 10.6 for example. What you type is kept on this phone.",
     manualBattle: "Type of fight",
     manualBattles: { rally: "Rally", city: "City, solo", camp: "Camp, solo" },
     manualCopy: (camp) => `Copy from the ${camp.toLowerCase()}`,
     manualCount: "Troops",
-    manualTier: "Tier",
+    manualTier: "Level",
     manualTg: "TG",
     manualHero: "Leader hero",
     manualNone: "None",
@@ -112,19 +106,17 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
     manualJoiner: (n) => `Joiner ${n}`,
     manualBare: "These stats come from a fight with no active widget",
     manualBareHint: "Tick this for stats taken from a beast, a camp or a solo attack: the widgets are then added by the simulator.",
-    manualSpecial: "Other special bonuses active (%)",
-    manualSpecialHint: "Optional: city and pet bonuses added together. Without it, the effect of changing a hero or a widget is a little less exact.",
     manualSubmit: "Simulate this fight",
     manualMissing: "Missing or not valid:",
     manualProblem: {
       no_troops: "no troops entered",
       count: (troop) => `${troop}: number of troops`,
-      tier: (troop, t, g) => `${troop}: tier from 1 to ${t}, TG from 0 to ${g}`,
+      tier: (troop, t, g) => `${troop}: level from 1 to ${t} (10.5 is allowed), TG from 0 to ${g}`,
       widget: (troop) => `${troop}: widget from 0 to 10`,
       stat: (stat) => stat,
-      special: "other special bonuses",
+      bonus: (name) => name,
     },
-    manualLoaded: "Fight entered by hand",
+    manualLoaded: "Fight entered or read from screenshots",
 
     alertTitle: "Wasted joiners",
     alertLost: (n) => (n === 1 ? "1 joiner slot wasted" : `${n} joiner slots wasted`),
@@ -135,7 +127,6 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
 
     statsTitle: "Stats to raise first",
     statsIntro: (p) => `Measures what +${p} raw points bring on each stat, one at a time, in a close fight with this army.`,
-    statsCamp: "Army to study",
     statsStart: "Rank the stats",
     statsProgress: "Measuring",
     statsUnit: (v) => `${v} % troops`,
@@ -146,7 +137,6 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
 
     allTitle: "All-round setup",
     allIntro: "Looks for the heroes, joiners and ratio that hold up best against five different enemies, instead of only the one in the report.",
-    allCamp: { attacker: "Attack", defender: "Garrison" },
     allStart: "Find the all-round setup",
     allPhase: {
       stats: "Hero stats",
@@ -180,14 +170,13 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
 
     manualOpen: "Pas d'ID de mail ? Saisir le combat à la main",
     manualClose: "Fermer la saisie à la main",
-    manualTitle: "Combat saisi à la main",
     manualIntro:
-      "Pour un rapport dont l'ID n'est pas lisible, ou un combat qui n'a pas encore eu lieu. Recopie les deux armées et les stats de « Bonus Details » du rapport. Ta saisie est gardée sur ce téléphone.",
+      "Pour un rapport dont l'ID n'est pas lisible, ou un combat qui n'a pas encore eu lieu. Recopie les deux armées et les stats de « Bonus Details » du rapport. Le niveau est celui écrit sur l'icône, par exemple 10,6. Ta saisie est gardée sur ce téléphone.",
     manualBattle: "Type de combat",
     manualBattles: { rally: "Rally", city: "Ville, solo", camp: "Camp, solo" },
     manualCopy: (camp) => `Copier depuis : ${camp.toLowerCase()}`,
     manualCount: "Troupes",
-    manualTier: "Tier",
+    manualTier: "Niveau",
     manualTg: "TG",
     manualHero: "Héros leader",
     manualNone: "Aucun",
@@ -197,19 +186,17 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
     manualJoiner: (n) => `Joiner ${n}`,
     manualBare: "Ces stats viennent d'un combat sans widget actif",
     manualBareHint: "Coche pour des stats relevées contre une bête, un camp ou en attaque solo : le simulateur ajoute alors les widgets.",
-    manualSpecial: "Autres bonus spéciaux actifs (%)",
-    manualSpecialHint: "Facultatif : bonus de ville et de familier additionnés. Sans lui, l'effet d'un changement de héros ou de widget est un peu moins exact.",
     manualSubmit: "Simuler ce combat",
     manualMissing: "Manquant ou non valable :",
     manualProblem: {
       no_troops: "aucune troupe saisie",
       count: (troop) => `${troop} : nombre de troupes`,
-      tier: (troop, t, g) => `${troop} : tier de 1 à ${t}, TG de 0 à ${g}`,
+      tier: (troop, t, g) => `${troop} : niveau de 1 à ${t} (10,5 est permis), TG de 0 à ${g}`,
       widget: (troop) => `${troop} : widget de 0 à 10`,
       stat: (stat) => stat,
-      special: "autres bonus spéciaux",
+      bonus: (name) => name,
     },
-    manualLoaded: "Combat saisi à la main",
+    manualLoaded: "Combat saisi ou lu sur des captures",
 
     alertTitle: "Joiners inutiles",
     alertLost: (n) => (n === 1 ? "1 place de joiner perdue" : `${n} places de joiner perdues`),
@@ -220,7 +207,6 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
 
     statsTitle: "Stats à monter en priorité",
     statsIntro: (p) => `Mesure ce que rapportent +${p} points bruts sur chaque stat, une par une, dans un combat serré avec cette armée.`,
-    statsCamp: "Armée à étudier",
     statsStart: "Classer les stats",
     statsProgress: "Mesure en cours",
     statsUnit: (v) => `${v} % de troupes`,
@@ -231,7 +217,6 @@ export const BATTLE_LAB_TEXT: Record<Lang, BattleLabText> = {
 
     allTitle: "Composition passe-partout",
     allIntro: "Cherche les héros, les joiners et la répartition qui tiennent le mieux contre cinq ennemis différents, au lieu du seul ennemi du rapport.",
-    allCamp: { attacker: "Attaque", defender: "Garnison" },
     allStart: "Chercher la composition passe-partout",
     allPhase: {
       stats: "Stats des héros",

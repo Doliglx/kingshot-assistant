@@ -3,14 +3,15 @@
 // Carte « Comparer deux héros » du simulateur : même place de leader, même équipement, mêmes
 // troupes ; seuls le héros et, au choix, les joiners changent.
 
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { HeroAvatar, HeroStrip } from "@/components/hero-avatar"
 import { TroopIcon } from "@/components/troop-icon"
 import { fmt } from "@/components/screens/parts"
 import { cn } from "@/lib/utils"
-import { hashText, heroName, isRally, leaderHeroes, type CatalogHero, type SimCatalog, type SimResult, type TroopType } from "@/lib/battle-logic"
+import { duplicatesOf, hashText, heroName, leaderHeroes, outcome, usesJoiners, type CatalogHero, type SimCatalog, type SimResult, type TroopType } from "@/lib/battle-logic"
+import { PlayerChoice, playerNumber, type PlayerPick } from "@/components/battle-run"
 import {
   compareHeroes,
   duelHeroes,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/battle-duel"
 import type { Roster } from "@/lib/hero-roster"
 import type { BattleText } from "@/lib/locales/battle"
+import type { BattleReportText } from "@/lib/locales/battle-report"
 import { loadResource, peekResource } from "@/lib/jeablist/cache"
 
 const DAY = 24 * 60 * 60 * 1000
@@ -33,11 +35,13 @@ const pct = (x: number) => Math.round(x * 100)
 export function HeroDuel({
   mailId,
   request,
+  pick,
   catalog,
   roster,
   joinerPool,
   joinerLevel,
   T,
+  R,
   locale,
   locked,
   running,
@@ -48,11 +52,13 @@ export function HeroDuel({
 }: {
   mailId: string
   request: Record<string, unknown>
+  pick: PlayerPick
   catalog: SimCatalog
   roster: Roster
   joinerPool: readonly CatalogHero[]
   joinerLevel: number
   T: BattleText
+  R: BattleReportText
   locale: string
   /** Vrai si une simulation est déjà en cours dans le module. */
   locked: boolean
@@ -63,8 +69,9 @@ export function HeroDuel({
   onStop: () => void
   errorOf: (e: unknown) => string
 }) {
-  const types = duelTypes(request, catalog)
-  const rally = isRally(request)
+  const camp = pick.camp
+  const types = duelTypes(request, catalog, camp)
+  const rally = usesJoiners(request, camp)
   const [troopIn, setTroop] = useState<TroopType | null>(null)
   const [aIn, setA] = useState<string | null>(null)
   const [bIn, setB] = useState<string | null>(null)
@@ -75,10 +82,21 @@ export function HeroDuel({
   const [message, setMessage] = useState<string | null>(null)
 
   const troop = troopIn ?? (types.includes("cavalry") ? "cavalry" : types[0])
-  if (!troop) return null
-  const heroes = duelHeroes(request, catalog, troop)
-  if (heroes.length < 2) return null
-  const inReport = heroName(leaderHeroes(request)[slotOf(request, catalog, troop)])
+  const heroes = troop ? duelHeroes(request, catalog, troop, camp) : []
+  const frame = (content: ReactNode) => (
+    <Card className="gap-3 border-border/50 bg-card py-4" data-card="duel">
+      <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+        <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.duelTitle}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 px-4">
+        <p className="text-sm leading-relaxed text-muted-foreground">{T.duelIntro}</p>
+        <PlayerChoice pick={pick} disabled={locked} label={R.tested} text={R.player} />
+        {content}
+      </CardContent>
+    </Card>
+  )
+  if (heroes.length < 2) return frame(<p className="text-sm text-muted-foreground">{R.noHero}</p>)
+  const inReport = heroName(leaderHeroes(request, camp)[slotOf(request, catalog, troop, camp)])
   const a = aIn ?? inReport
   const b = bIn && bIn !== a ? bIn : [...heroes].reverse().find((h) => h.name !== a)!.name
   const canMine = !!roster[a] || !!roster[b]
@@ -89,6 +107,7 @@ export function HeroDuel({
     bestJoiners: rally && bestJoiners,
     joinerPool,
     joinerLevel,
+    camp,
   }
   const est = estimateDuel(request, catalog, troop, opts)
   const minutes = Math.max(1, Math.ceil((est.quick * 1.05 + est.deep * 5.1) / 60))
@@ -101,7 +120,7 @@ export function HeroDuel({
 
   const run = async () => {
     if (locked) return
-    const key = `sim-duel1:${mailId}:${hashText(
+    const key = `sim-duel2:${mailId}:${camp}:${hashText(
       JSON.stringify({
         a,
         b,
@@ -176,88 +195,81 @@ export function HeroDuel({
     </div>
   )
 
-  return (
-    <Card className="gap-3 border-border/50 bg-card py-4" data-card="duel">
-      <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-        <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.duelTitle}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4 px-4">
-        <p className="text-sm leading-relaxed text-muted-foreground">{T.duelIntro}</p>
-
-        {types.length > 1 && (
-          <div className="flex gap-2">
-            {types.map((k) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={troop === k}
-                disabled={locked}
-                onClick={() =>
-                  change(() => {
-                    setTroop(k)
-                    setA(null)
-                    setB(null)
-                  })
-                }
-                className={cn(
-                  "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border px-1 text-xs disabled:opacity-50",
-                  troop === k ? "border-primary/60 bg-primary/10 font-semibold" : "border-border/50 text-muted-foreground"
-                )}
-              >
-                <TroopIcon type={k} tier={10} size={22} />
-                {T.troop[k]}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3">
-          {heroSelect("duel-a", T.duelFirst, a, heroes, setA)}
-          {heroSelect("duel-b", T.duelSecond, b, heroes.filter((h) => h.name !== a), setB)}
+  return frame(
+    <>
+      {types.length > 1 && (
+        <div className="flex gap-2">
+          {types.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={troop === k}
+              disabled={locked}
+              onClick={() =>
+                change(() => {
+                  setTroop(k)
+                  setA(null)
+                  setB(null)
+                })
+              }
+              className={cn(
+                "flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border px-1 text-xs disabled:opacity-50",
+                troop === k ? "border-primary/60 bg-primary/10 font-semibold" : "border-border/50 text-muted-foreground"
+              )}
+            >
+              <TroopIcon type={k} tier={10} size={22} />
+              {T.troop[k]}
+            </button>
+          ))}
         </div>
-        {rally && choice(T.duelJoiners, bestJoiners, setBestJoiners, T.duelJoinersReport, T.duelJoinersBest)}
-        {canMine && choice(T.duelLevels, useMine, setMine, T.duelLevelsSame, T.duelLevelsMine)}
+      )}
 
-        {running ? (
-          <div className="space-y-2">
-            <p className="text-sm">
-              {T.duelPhase[progress?.phase ?? "stats"]} · {T.optProgress(progress?.done ?? 0, progress?.total ?? est.quick + est.deep)}
-            </p>
-            <div className="h-2 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-primary transition-[width] duration-300"
-                style={{ width: `${progress && progress.total > 0 ? Math.min(100, (progress.done / progress.total) * 100) : 0}%` }}
-              />
-            </div>
-            <Button type="button" variant="outline" onClick={onStop} className="h-11 w-full">
-              {T.optStop}
-            </Button>
+      <div className="grid grid-cols-2 gap-3">
+        {heroSelect("duel-a", T.duelFirst, a, heroes, setA)}
+        {heroSelect("duel-b", T.duelSecond, b, heroes.filter((h) => h.name !== a), setB)}
+      </div>
+      {rally && choice(T.duelJoiners, bestJoiners, setBestJoiners, T.duelJoinersReport, T.duelJoinersBest)}
+      {canMine && choice(T.duelLevels, useMine, setMine, T.duelLevelsSame, T.duelLevelsMine)}
+
+      {running ? (
+        <div className="space-y-2">
+          <p className="text-sm">
+            {T.duelPhase[progress?.phase ?? "stats"]} · {T.optProgress(progress?.done ?? 0, progress?.total ?? est.quick + est.deep)}
+          </p>
+          <div className="h-2 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-300"
+              style={{ width: `${progress && progress.total > 0 ? Math.min(100, (progress.done / progress.total) * 100) : 0}%` }}
+            />
           </div>
-        ) : (
-          // La même comparaison donne toujours le même résultat : pas de bouton tant qu'il est affiché.
-          !shown && (
-            <div className="space-y-1.5">
-              <Button type="button" onClick={() => void run()} disabled={locked} className="h-11 w-full">
-                {T.duelStart}
-              </Button>
-              <p className="text-xs text-muted-foreground">{locked ? T.duelWait : T.duelCost(est.quick + est.deep, minutes)}</p>
-            </div>
-          )
-        )}
-        {message && <p className="text-sm text-muted-foreground">{message}</p>}
-        {shown && <DuelView duel={shown.duel} T={T} locale={locale} keptAt={shown.cached ? shown.at : null} />}
-      </CardContent>
-    </Card>
+          <Button type="button" variant="outline" onClick={onStop} className="h-11 w-full">
+            {T.optStop}
+          </Button>
+        </div>
+      ) : (
+        // La même comparaison donne toujours le même résultat : pas de bouton tant qu'il est affiché.
+        !shown && (
+          <div className="space-y-1.5">
+            <Button type="button" onClick={() => void run()} disabled={locked} className="h-11 w-full">
+              {T.duelStart}
+            </Button>
+            <p className="text-xs text-muted-foreground">{locked ? T.duelWait : T.duelCost(est.quick + est.deep, minutes)}</p>
+          </div>
+        )
+      )}
+      {message && <p className="text-sm text-muted-foreground">{message}</p>}
+      {shown && <DuelView duel={shown.duel} player={playerNumber(camp, pick.first)} T={T} R={R} locale={locale} keptAt={shown.cached ? shown.at : null} />}
+    </>
   )
 }
 
-function DuelView({ duel, T, locale, keptAt }: { duel: DuelResult; T: BattleText; locale: string; keptAt: number | null }) {
+function DuelView({ duel, player, T, R, locale, keptAt }: { duel: DuelResult; player: 1 | 2; T: BattleText; R: BattleReportText; locale: string; keptAt: number | null }) {
   const name = { a: duel.a, b: duel.b }
-  const verdicts = duel.rows.map((r) => duelVerdict(r.a, r.b))
+  const verdicts = duel.rows.map((r) => duelVerdict(r.a, r.b, duel.camp))
   const type = T.troop[duel.troop].toLowerCase()
   const shares = (v: DuelVerdict) => duel.rows.filter((_, i) => verdicts[i] === v).map((r) => `${pct(r.share)} %`).join(", ")
   const only = verdicts.length > 0 && verdicts.every((v) => v === verdicts[0]) ? verdicts[0] : null
-  const doubled = (["a", "b"] as const).filter((k) => (duel.report[k].notStacking ?? []).length > 0)
+  const doubled = (["a", "b"] as const).filter((k) => duplicatesOf(duel.report[k], duel.camp).length > 0)
 
   return (
     <div className="space-y-4">
@@ -284,16 +296,16 @@ function DuelView({ duel, T, locale, keptAt }: { duel: DuelResult; T: BattleText
       {duel.rows.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.duelRows(type)}</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">{T.duelRowsHint}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{T.duelRowsHint(R.playerShort(player))}</p>
           {duel.rows.map((r, i) => (
-            <Fight key={r.share} title={`${pct(r.share)} %`} a={r.a} b={r.b} name={name} verdict={verdicts[i]} T={T} locale={locale} note={r.close ? null : T.duelNotClose} />
+            <Fight key={r.share} camp={duel.camp} title={`${pct(r.share)} %`} a={r.a} b={r.b} name={name} verdict={verdicts[i]} T={T} locale={locale} note={r.close ? null : T.duelNotClose} />
           ))}
         </div>
       )}
 
       <div className="space-y-2 border-t border-border/50 pt-3">
         <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.duelReport}</p>
-        <Fight title={`${pct(duel.report.share)} %`} a={duel.report.a} b={duel.report.b} name={name} verdict={duelVerdict(duel.report.a, duel.report.b)} T={T} locale={locale} note={null} />
+        <Fight camp={duel.camp} title={`${pct(duel.report.share)} %`} a={duel.report.a} b={duel.report.b} name={name} verdict={duelVerdict(duel.report.a, duel.report.b, duel.camp)} T={T} locale={locale} note={null} />
       </div>
 
       {duel.rally && (
@@ -311,7 +323,7 @@ function DuelView({ duel, T, locale, keptAt }: { duel: DuelResult; T: BattleText
           )}
           {doubled.map((k) => (
             <p key={k} className="text-sm leading-relaxed text-destructive">
-              {T.duelDouble(name[k], (duel.report[k].notStacking ?? []).join(", "))}
+              {T.duelDouble(name[k], duplicatesOf(duel.report[k], duel.camp).join(", "))}
             </p>
           ))}
         </div>
@@ -329,6 +341,7 @@ function DuelView({ duel, T, locale, keptAt }: { duel: DuelResult; T: BattleText
 
 /** Un duel : chances de victoire et pertes infligées de chaque héros, le meilleur mis en avant. */
 function Fight({
+  camp,
   title,
   a,
   b,
@@ -338,6 +351,7 @@ function Fight({
   locale,
   note,
 }: {
+  camp: DuelResult["camp"]
   title: string
   a: SimResult
   b: SimResult
@@ -355,17 +369,13 @@ function Fight({
       </div>
       <div className="mt-1.5 grid grid-cols-2 gap-2">
         {(["a", "b"] as const).map((k) => {
-          const r = k === "a" ? a : b
+          const r = outcome(k === "a" ? a : b, camp)
           return (
             <div key={k} className={cn("flex items-center gap-2 rounded-md border p-1.5", verdict === k ? "border-primary/60 bg-primary/10" : "border-transparent")}>
               <HeroAvatar name={name[k]} size={32} />
               <div className="min-w-0 text-xs leading-tight">
-                <p className="text-sm font-semibold tabular-nums">{fmt(r.win.attacker, locale, 1)} %</p>
-                {r.defenderLost !== null && (
-                  <p className="tabular-nums text-muted-foreground">
-                    {fmt(Math.round(r.defenderLost), locale)}
-                  </p>
-                )}
+                <p className="text-sm font-semibold tabular-nums">{fmt(r.win, locale, 1)} %</p>
+                {r.dealt !== null && <p className="tabular-nums text-muted-foreground">{fmt(Math.round(r.dealt), locale)}</p>}
               </div>
             </div>
           )

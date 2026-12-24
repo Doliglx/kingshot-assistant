@@ -3,6 +3,8 @@ node_modules
 .next/
 out/
 *.tsbuildinfo
+# Copied from npm packages at build time (scripts/copy-ocr-assets.mjs)
+public/ocr/
 
 # Local environment
 .env*.local

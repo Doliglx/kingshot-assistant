@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { availableHeroes, parseCatalog, typeTotals, type SimResult } from "../lib/battle-logic"
+import { availableHeroes, parseCatalog, sideTotals, type SimResult } from "../lib/battle-logic"
 import { DEEP_RUNS, estimateCalls, findBest, mixCounts, type SearchOptions } from "../lib/battle-search"
+import { mirrored, mirrorRequest } from "./mirror"
 
 const J = (n: string) => [{ name: n, joiner: true, modelled: true }]
 const catalog = parseCatalog({
@@ -75,6 +76,19 @@ describe("findBest", () => {
     assert.ok(calls.length <= estimateCalls(request(true), catalog, opts(9)) + 1, `${calls.length} calls`)
   })
 
+  it("player 2: the same search on the defender's side", async () => {
+    for (const rally of [true, false]) {
+      const calls: Record<string, unknown>[] = []
+      const a = await findBest(request(rally), catalog, opts(9), { sim: fakeSim([]) })
+      const d = await findBest(mirrorRequest(request(rally)), catalog, { ...opts(9), camp: "defender" }, { sim: mirrored(fakeSim(calls)) })
+      assert.equal(d.camp, "defender")
+      for (const k of ["rally", "heroes", "joiners", "mix", "realHeroes", "realJoiners", "realMix", "same", "calls"] as const) assert.deepEqual(d[k], a[k], k)
+      assert.equal(d.best.attackerLost, a.best.defenderLost, "losses dealt by the defender")
+      // The attacker's army never changes while the defender is being tested.
+      assert.ok(calls.every((b) => JSON.stringify(b.defender) === JSON.stringify(request(rally).defender)))
+    }
+  })
+
   it("solo battle: no joiner step, battle type kept", async () => {
     const calls: Record<string, unknown>[] = []
     const r = await findBest(request(false), catalog, opts(9), { sim: fakeSim(calls) })
@@ -101,7 +115,7 @@ describe("findBest", () => {
 
   it("turns a ratio into troop counts", () => {
     assert.deepEqual(mixCounts(request(true), { infantry: 0.4, cavalry: 0.15, archer: 0.45 }), { infantry: 400000, cavalry: 150000, archer: 450000 })
-    assert.deepEqual(typeTotals(request(true)), { infantry: 400000, cavalry: 200000, archer: 400000 })
+    assert.deepEqual(sideTotals(request(true), "attacker"), { infantry: 400000, cavalry: 200000, archer: 400000 })
   })
 })
 

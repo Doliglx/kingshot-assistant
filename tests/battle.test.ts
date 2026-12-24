@@ -10,7 +10,7 @@ import {
   mixOf,
   nearMixes,
   parseSimResult,
-  typeTotals,
+  sideTotals,
   typesIn,
   heroCandidates,
   isRally,
@@ -72,7 +72,7 @@ describe("simulateur : lecture des réponses", () => {
 
 describe("simulateur : répartitions", () => {
   it("counts each troop type and its share", () => {
-    const t = typeTotals(request())
+    const t = sideTotals(request(), "attacker")
     assert.deepEqual(t, { infantry: 400, cavalry: 200, archer: 400 })
     assert.deepEqual(mixOf(t), { infantry: 0.4, cavalry: 0.2, archer: 0.4 })
   })

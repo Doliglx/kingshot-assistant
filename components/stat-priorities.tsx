@@ -2,38 +2,39 @@
 
 // Carte « Stats à monter en priorité » : classe les 12 stats d'une armée selon ce qu'elles rapportent.
 
-import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { TroopIcon } from "@/components/troop-icon"
 import { fmt } from "@/components/screens/parts"
-import { CAMPS, Choice, RunProgress, useBattleRun, type BattleRunner } from "@/components/battle-run"
-import { type Camp } from "@/lib/battle-logic"
+import { PlayerChoice, RunProgress, useBattleRun, type BattleRunner, type PlayerPick } from "@/components/battle-run"
 import { STAT_POINTS, canRankStats, estimateStats, rankStats, type StatPriorities } from "@/lib/battle-stats"
 import type { BattleText } from "@/lib/locales/battle"
 import type { BattleLabText } from "@/lib/locales/battle-lab"
+import type { BattleReportText } from "@/lib/locales/battle-report"
 
 export function StatPrioritiesCard({
   mailId,
   request,
+  pick,
   runner,
   T,
   L,
+  R,
   locale,
 }: {
   mailId: string
   request: Record<string, unknown>
+  pick: PlayerPick
   runner: BattleRunner
   T: BattleText
   L: BattleLabText
+  R: BattleReportText
   locale: string
 }) {
-  const camps = CAMPS.filter((c) => canRankStats(request, c))
-  const [campIn, setCamp] = useState<Camp>("attacker")
-  const { progress, shown, message, clear, run } = useBattleRun<{ done: number; total: number }, StatPriorities>(runner, L.stopped)
-  if (camps.length === 0) return null
-  const camp = camps.includes(campIn) ? campIn : camps[0]
-  const est = estimateStats(request, camp)
+  const camp = pick.camp
+  const possible = canRankStats(request, camp)
+  const { progress, shown, message, run } = useBattleRun<{ done: number; total: number }, StatPriorities>(runner, L.stopped)
+  const est = possible ? estimateStats(request, camp) : { quick: 0, deep: 0 }
   const calls = est.quick + est.deep
   const top = shown?.value.rows[0]?.troopsPct ?? 0
   const name = (r: StatPriorities["rows"][number]) => L.statOf(L.stat[r.stat], r.troop)
@@ -45,19 +46,10 @@ export function StatPrioritiesCard({
       </CardHeader>
       <CardContent className="space-y-4 px-4">
         <p className="text-sm leading-relaxed text-muted-foreground">{L.statsIntro(STAT_POINTS)}</p>
-        {camps.length > 1 && (
-          <Choice
-            label={L.statsCamp}
-            options={camps.map((c) => ({ key: c, text: L.camp[c] }))}
-            value={camp}
-            disabled={runner.locked}
-            onChange={(c) => {
-              setCamp(c)
-              clear()
-            }}
-          />
-        )}
-        {runner.running ? (
+        <PlayerChoice pick={pick} disabled={runner.locked} label={R.tested} text={R.player} />
+        {!possible ? (
+          <p className="text-sm text-muted-foreground">{R.noStats}</p>
+        ) : runner.running ? (
           <RunProgress label={L.statsProgress} done={progress?.done ?? 0} total={progress?.total ?? calls} stop={T.optStop} onStop={runner.onStop} />
         ) : (
           !shown && (

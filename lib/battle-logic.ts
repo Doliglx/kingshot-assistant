@@ -5,7 +5,7 @@
 export type TroopType = "infantry" | "cavalry" | "archer"
 export const TROOP_TYPES: readonly TroopType[] = ["infantry", "cavalry", "archer"]
 
-/** Part de chaque type dans l'armée de l'attaquant (somme = 1). */
+/** Part de chaque type dans une armée (somme = 1). */
 export type Mix = Record<TroopType, number>
 
 type Rec = Record<string, unknown>
@@ -61,8 +61,6 @@ export interface SimResult {
    * La moyenne de 100 combats, elle, bouge de quelques % entre deux requêtes équivalentes.
    */
   expected: { attackerLost: number; defenderLost: number } | null
-  /** Compétences de l'attaquant en double qui ne se cumulent pas, d'après les notes du simulateur. */
-  notStacking?: string[]
   /** Fiche de stats de chaque héros de l'attaquant (étoiles, arme et équipement compris), par nom. */
   cards: Record<string, HeroCard>
   /** La même chose pour les héros du défenseur. */
@@ -75,16 +73,6 @@ export interface SimResult {
   defenderTroops: number | null
   /** Ce qui s'est vraiment passé (seulement quand on simule un rapport). */
   actual: { winner: Side | null; attackerLost: number | null; defenderLost: number | null } | null
-}
-
-/** « Attacker: duplicate Evil Eye (500164) does not stack… » → « Evil Eye ». */
-function parseNotStacking(notes: unknown): string[] {
-  const out = new Set<string>()
-  for (const n of arr(notes)) {
-    const m = typeof n === "string" ? /^Attacker: duplicate (.+?) \(\d+\) does not stack/.exec(n) : null
-    if (m) out.add(m[1])
-  }
-  return [...out]
 }
 
 /** Les quatre stats d'un objet, ou null s'il en manque une. */
@@ -135,7 +123,6 @@ export function parseSimResult(raw: unknown): SimResult {
     attackerLost: num(obj(runs.attacker_lost).mean),
     defenderLost: num(obj(runs.defender_lost).mean),
     expected: expA !== null && expD !== null ? { attackerLost: expA, defenderLost: expD } : null,
-    notStacking: parseNotStacking(o.notes),
     cards: parseCards(obj(obj(o.applied).attacker).heroes),
     defenderCards: parseCards(obj(obj(o.applied).defender).heroes),
     wasted: parseWasted(o.notes),
@@ -152,17 +139,6 @@ export function parseSimResult(raw: unknown): SimResult {
 export function extractRequest(raw: unknown): Rec | null {
   const req = obj(obj(raw).request)
   return arr(obj(req.attacker).troops).length > 0 ? req : null
-}
-
-/** Effectif de chaque type dans l'armée d'attaque d'une requête. */
-export function typeTotals(request: Rec): Mix {
-  const t: Mix = { infantry: 0, cavalry: 0, archer: 0 }
-  for (const row of arr(obj(request.attacker).troops)) {
-    const r = obj(row)
-    const n = num(r.count)
-    if (isType(r.type) && n !== null && n > 0) t[r.type] += n
-  }
-  return t
 }
 
 export const totalOf = (m: Mix): number => m.infantry + m.cavalry + m.archer
@@ -200,13 +176,12 @@ export function mixOf(t: Mix): Mix {
 }
 
 /**
- * Une nouvelle requête où l'attaquant garde son total de troupes, réparti selon `mix`.
+ * Une nouvelle requête où ce camp garde son total de troupes, réparti selon `mix`.
  * Dans chaque type, le mélange de tiers et de TG du rapport est conservé.
  */
-export function applyMix(request: Rec, mix: Mix, runs: number): Rec {
-  const attacker = obj(request.attacker)
-  const rows = arr(attacker.troops).map(obj)
-  const totals = typeTotals(request)
+export function applyMix(request: Rec, mix: Mix, runs: number, camp: Camp = "attacker"): Rec {
+  const rows = arr(obj(request[camp]).troops).map(obj)
+  const totals = sideTotals(request, camp)
   const total = totalOf(totals)
   const troops: Rec[] = []
   for (const k of TROOP_TYPES) {
@@ -219,10 +194,7 @@ export function applyMix(request: Rec, mix: Mix, runs: number): Rec {
       if (count > 0) troops.push({ ...r, count })
     }
   }
-  const next: Rec = { ...request, runs, attacker: { ...attacker, troops } }
-  delete next.report
-  delete next.include
-  return next
+  return withTroops(request, troops, runs, camp)
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000
@@ -249,29 +221,39 @@ export function nearMixes(center: Mix, step: number, span: number, types: readon
 
 export const sameMix = (a: Mix, b: Mix): boolean => TROOP_TYPES.every((k) => Math.abs(a[k] - b[k]) < 1e-6)
 
-/** Vrai si `a` est meilleur que `b` : plus de victoires, puis plus de pertes infligées. */
-export function better(a: SimResult, b: SimResult | null): boolean {
+/** Un résultat vu par un camp : ses chances de victoire (%), ce qu'il inflige et ce qu'il subit. */
+export function outcome(r: SimResult, camp: Camp): { win: number; dealt: number | null; taken: number | null } {
+  return camp === "attacker"
+    ? { win: r.win.attacker, dealt: r.defenderLost, taken: r.attackerLost }
+    : { win: r.win.defender, dealt: r.attackerLost, taken: r.defenderLost }
+}
+
+/** Vrai si `a` est meilleur que `b` pour ce camp : plus de victoires, puis plus de pertes infligées. */
+export function better(a: SimResult, b: SimResult | null, camp: Camp = "attacker"): boolean {
   if (!b) return true
-  if (a.win.attacker !== b.win.attacker) return a.win.attacker > b.win.attacker
-  const da = a.defenderLost ?? -1
-  const db = b.defenderLost ?? -1
+  const x = outcome(a, camp)
+  const y = outcome(b, camp)
+  if (x.win !== y.win) return x.win > y.win
+  const da = x.dealt ?? -1
+  const db = y.dealt ?? -1
   if (Math.abs(da - db) >= 1) return da > db
-  // Mêmes pertes infligées (par exemple un défenseur toujours anéanti) : moins de pertes subies.
-  return (a.attackerLost ?? Infinity) < (b.attackerLost ?? Infinity)
+  // Mêmes pertes infligées (par exemple un ennemi toujours anéanti) : moins de pertes subies.
+  return (x.taken ?? Infinity) < (y.taken ?? Infinity)
 }
 
 /**
  * Comme `better`, mais sur le combat « attendu », sans hasard : pour classer des essais proches.
  * Sans combat attendu lisible, retombe sur les combats joués.
  */
-export function betterExpected(a: SimResult, b: SimResult | null): boolean {
+export function betterExpected(a: SimResult, b: SimResult | null, camp: Camp = "attacker"): boolean {
   if (!b) return true
-  if (!a.expected || !b.expected) return better(a, b)
-  const wa = a.winner === "attacker"
-  const wb = b.winner === "attacker"
+  if (!a.expected || !b.expected) return better(a, b, camp)
+  const wa = a.winner === camp
+  const wb = b.winner === camp
   if (wa !== wb) return wa
-  if (Math.abs(a.expected.defenderLost - b.expected.defenderLost) >= 1) return a.expected.defenderLost > b.expected.defenderLost
-  return a.expected.attackerLost < b.expected.attackerLost
+  const [dealt, taken] = camp === "attacker" ? (["defenderLost", "attackerLost"] as const) : (["attackerLost", "defenderLost"] as const)
+  if (Math.abs(a.expected[dealt] - b.expected[dealt]) >= 1) return a.expected[dealt] > b.expected[dealt]
+  return a.expected[taken] < b.expected[taken]
 }
 
 /** Pourcentages saisis (entiers) → répartition, ou null si la somme ne fait pas 100. */
@@ -348,6 +330,20 @@ export function isRally(request: Rec): boolean {
   return request.rally === true || arr(obj(request.attacker).joiners).length > 0
 }
 
+/**
+ * Vrai si les joiners de ce camp comptent : l'attaquant en a dans un ralliement ; le défenseur, face à un
+ * ralliement ou quand le combat lui en donne déjà.
+ */
+export const usesJoiners = (request: Rec, camp: Camp): boolean =>
+  isRally(request) || (camp === "defender" && joinersOf(request, "defender").length > 0)
+
+/** Fiches de stats des héros de ce camp, par nom. */
+export const cardsOf = (r: SimResult, camp: Camp): Record<string, HeroCard> => (camp === "attacker" ? r.cards : (r.defenderCards ?? {}))
+
+/** Compétences de ce camp en double qui ne se cumulent pas, d'après les notes du simulateur. */
+export const duplicatesOf = (r: SimResult, camp: Camp): string[] =>
+  [...new Set((r.wasted ?? []).filter((w) => w.camp === camp && w.kind === "duplicate").map((w) => w.skill))]
+
 /** Les héros du leader : noms et objets complets (étoiles, arme, équipement) tels que le rapport les donne. */
 export function leaderHeroes(request: Rec, camp: Camp = "attacker"): Rec[] {
   return arr(obj(request[camp]).heroes)
@@ -386,9 +382,9 @@ export interface HeroLevels {
   widget?: number
 }
 
-/** La plus haute génération de héros vue dans le rapport (leader et joiners) : le joueur l'a débloquée. */
-export function reportGeneration(request: Rec, catalog: SimCatalog): number {
-  const names = [...leaderHeroes(request).map(heroName), ...joinersOf(request).map((j) => j.hero)]
+/** La plus haute génération de héros vue dans ce camp (leader et joiners) : le joueur l'a débloquée. */
+export function reportGeneration(request: Rec, catalog: SimCatalog, camp: Camp = "attacker"): number {
+  const names = [...leaderHeroes(request, camp).map(heroName), ...joinersOf(request, camp).map((j) => j.hero)]
   let g = 1
   for (const n of names) {
     const h = catalog.heroes.find((x) => x.name === n)

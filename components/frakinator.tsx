@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { useSettings } from "@/components/app-settings"
+import { FRAK_DISCORD, FRAK_SITE } from "@/lib/frak-links"
 import { optimise, type FrakStats } from "@/lib/frakinator"
 import { toPercent } from "@/lib/number-input"
 
@@ -18,9 +19,6 @@ const TROOPS = [
 ] as const
 
 const FIELDS = ["attack", "lethality"] as const
-
-const FRAK_SITE = "https://frakinator.streamlit.app"
-const FRAK_DISCORD = "https://discord.gg/QNGxu9nkp"
 
 const EMPTY: FrakStats = {
   inf: { attack: 0, lethality: 0 },

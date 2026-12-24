@@ -2,7 +2,7 @@
 // Une clé absente dans une langue est une erreur de compilation.
 
 import type { Lang } from "@/lib/messages"
-import type { Side, TroopType } from "@/lib/battle-logic"
+import type { Camp, Side, TroopType } from "@/lib/battle-logic"
 
 export interface BattleText {
   reportTitle: string
@@ -19,11 +19,8 @@ export interface BattleText {
   troop: Record<TroopType, string>
   realFight: string
   simFight: (runs: number) => string
-  winChance: string
   lossesDealt: string
   lossesTaken: string
-  composition: string
-  defenderTroops: string
   manualTitle: string
   manualHint: string
   sum: (n: number) => string
@@ -67,9 +64,9 @@ export interface BattleText {
   bestPhase: { stats: string; heroes: string; joiners: string; team: string; mix: string; confirm: string }
   bestRatio: string
   bestCached: (when: string) => string
-  bestVsReal: (gain: string) => string
+  bestVsReal: (gain: string, taken: boolean) => string
   bestSame: string
-  bestCaveat: string
+  bestCaveat: Record<Camp, string>
   bestCaveatNoStats: string
   optionsTitle: string
   optionsShow: string
@@ -99,7 +96,7 @@ export interface BattleText {
   duelTie: string
   duelBetter: (name: string) => string
   duelRows: (type: string) => string
-  duelRowsHint: string
+  duelRowsHint: (player: string) => string
   duelNotClose: string
   duelReport: string
   duelWith: (name: string) => string
@@ -114,7 +111,7 @@ const ofType = (type: string) => (/^[aeiou]/.test(type) ? `d'${type}` : `de ${ty
 export const BATTLE_TEXT: Record<Lang, BattleText> = {
   en: {
     reportTitle: "Battle report",
-    intro: "Enter the mail ID of a battle report shared in chat. The fight is replayed by the jeablist simulator.",
+    intro: "Enter the mail ID of a battle report shared in chat, or read screenshots of any report. The fight is replayed by the jeablist simulator.",
     mailLabel: "Report mail ID",
     mailHint: "Mail ID, digits only",
     simulate: "Simulate",
@@ -127,11 +124,8 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     troop: { infantry: "Infantry", cavalry: "Cavalry", archer: "Archers" },
     realFight: "Real fight",
     simFight: (runs) => `Simulation (${runs} fights)`,
-    winChance: "Attacker wins",
     lossesDealt: "Losses dealt (avg.)",
     lossesTaken: "Losses taken (avg.)",
-    composition: "Attacker's troops",
-    defenderTroops: "Defender troops",
     manualTitle: "Try a troop mix",
     manualHint: "Same total, same heroes. Inside each type, the report's tiers and TG are kept.",
     sum: (n) => `Total: ${n} %`,
@@ -176,14 +170,18 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
       "Indicative results: the site's model estimates stats above TG 5 and runs high on rally losses. The joiners' troops are assumed available.",
     bestTitle: "Best setup",
     bestIntro: (n) =>
-      `Worked out as soon as a report is loaded: leader heroes, then joiners (rallies), then the troop ratio. About ${n} simulations (about ${Math.ceil((n * 1.05) / 60)} min, the API allows one per second); each one counts in your daily request quota. The result is kept 24 h for this report.`,
+      `Worked out for player 1 as soon as a fight is loaded, and for the other player on request: leader heroes, then joiners (rallies), then the troop ratio. About ${n} simulations (about ${Math.ceil((n * 1.05) / 60)} min, the API allows one per second); each one counts in your daily request quota. The result is kept 24 h for this report.`,
     bestPhase: { stats: "Hero stats", heroes: "Leader heroes", joiners: "Joiners one by one", team: "Joiner team", mix: "Troop ratio", confirm: "Check over 1,000 fights" },
     bestRatio: "Troop ratio",
     bestCached: (when) => `Result kept from ${when}, no new request.`,
-    bestVsReal: (gain) => `${gain} enemy losses compared with the report as it was (heroes, joiners and ratio; 1,000 fights each).`,
+    bestVsReal: (gain, taken) => `${gain} ${taken ? "losses taken" : "enemy losses"} compared with the report as it was (heroes, joiners and ratio; 1,000 fights each).`,
     bestSame: "The report's setup is already the best tested.",
-    bestCaveat:
-      "Indicative: each hero is tested with its own stats (stars, widget) and the gear of the hero it replaces. A defense-only widget still adds its Lethality and Health to the hero, but its special bonus does not count when attacking. Troop counts keep the report's total and its tier / TG mix.",
+    bestCaveat: {
+      attacker:
+        "Indicative: each hero is tested with its own stats (stars, widget) and the gear of the hero it replaces. A defense-only widget still adds its Lethality and Health to the hero, but its special bonus does not count when attacking. Troop counts keep the report's total and its tier / TG mix.",
+      defender:
+        "Indicative: each hero is tested with its own stats (stars, widget) and the gear of the hero it replaces. A rally-only widget still adds its Lethality and Health to the hero, but its special bonus does not count when defending. Troop counts keep the report's total and its tier / TG mix.",
+    },
     bestCaveatNoStats:
       "Indicative: this report does not let the heroes' stats be swapped, so a replacement hero is tested with the stats of the one it replaces and may be over- or underestimated. Troop counts keep the report's total and its tier / TG mix.",
     optionsTitle: "Search options",
@@ -214,8 +212,8 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     duelTie: "Even",
     duelBetter: (name) => `${name} is better`,
     duelRows: (type) => `By share of ${type}`,
-    duelRowsHint:
-      "Attacker's win chance, then average losses dealt, over 1,000 fights. On each row the enemy's size is set so that the fight is close with the first hero: compare the two heroes on the same row, not the rows with each other.",
+    duelRowsHint: (player) =>
+      `${player}'s win chance, then average losses dealt, over 1,000 fights. On each row the enemy's size is set so that the fight is close with the first hero: compare the two heroes on the same row, not the rows with each other.`,
     duelNotClose: "No enemy size tested gives a close fight here.",
     duelReport: "With the report's armies",
     duelWith: (name) => `With ${name}`,
@@ -227,7 +225,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
   },
   fr: {
     reportTitle: "Rapport de combat",
-    intro: "Entre l'ID de mail d'un rapport de combat partagé dans le chat. Le combat est rejoué par le simulateur jeablist.",
+    intro: "Entre l'ID de mail d'un rapport partagé dans le chat, ou lis les captures de n'importe quel rapport. Le combat est rejoué par le simulateur jeablist.",
     mailLabel: "ID de mail du rapport",
     mailHint: "ID de mail, chiffres seulement",
     simulate: "Simuler",
@@ -240,11 +238,8 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     troop: { infantry: "Infanterie", cavalry: "Cavalerie", archer: "Archers" },
     realFight: "Combat réel",
     simFight: (runs) => `Simulation (${runs} combats)`,
-    winChance: "Victoire de l'attaquant",
     lossesDealt: "Pertes infligées (moy.)",
     lossesTaken: "Pertes subies (moy.)",
-    composition: "Troupes de l'attaquant",
-    defenderTroops: "Troupes du défenseur",
     manualTitle: "Tester une répartition",
     manualHint: "Même total, mêmes héros. Dans chaque type, les tiers et TG du rapport sont gardés.",
     sum: (n) => `Total : ${n} %`,
@@ -289,14 +284,18 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
       "Résultats indicatifs : le modèle du site estime les stats au-delà de TG 5 et surestime les pertes des rallies. Les troupes des joueurs du rally sont supposées disponibles.",
     bestTitle: "Meilleure configuration",
     bestIntro: (n) =>
-      `Calculée dès l'import du rapport : héros du leader, puis joiners (ralliement), puis répartition des troupes. Environ ${n} simulations (environ ${Math.ceil((n * 1.05) / 60)} min, l'API en accepte une par seconde) ; chacune compte dans ton quota quotidien. Le résultat est gardé 24 h pour ce rapport.`,
+      `Calculée pour le joueur 1 dès l'ouverture du combat, et sur demande pour l'autre joueur : héros du leader, puis joiners (ralliement), puis répartition des troupes. Environ ${n} simulations (environ ${Math.ceil((n * 1.05) / 60)} min, l'API en accepte une par seconde) ; chacune compte dans ton quota quotidien. Le résultat est gardé 24 h pour ce rapport.`,
     bestPhase: { stats: "Stats des héros", heroes: "Héros du leader", joiners: "Joiners un par un", team: "Équipe de joiners", mix: "Répartition des troupes", confirm: "Vérification sur 1 000 combats" },
     bestRatio: "Répartition des troupes",
     bestCached: (when) => `Résultat gardé du ${when}, sans nouvelle requête.`,
-    bestVsReal: (gain) => `${gain} de pertes infligées par rapport au rapport tel quel (héros, joiners et répartition ; 1 000 combats chacun).`,
+    bestVsReal: (gain, taken) => `${gain} de pertes ${taken ? "subies" : "infligées"} par rapport au rapport tel quel (héros, joiners et répartition ; 1 000 combats chacun).`,
     bestSame: "La configuration du rapport est déjà la meilleure testée.",
-    bestCaveat:
-      "Indicatif : chaque héros est testé avec ses propres stats (étoiles, widget) et l'équipement de celui qu'il remplace. Un widget qui n'agit qu'en défense ajoute quand même sa létalité et sa santé au héros, mais son bonus spécial ne compte pas en attaque. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
+    bestCaveat: {
+      attacker:
+        "Indicatif : chaque héros est testé avec ses propres stats (étoiles, widget) et l'équipement de celui qu'il remplace. Un widget qui n'agit qu'en défense ajoute quand même sa létalité et sa santé au héros, mais son bonus spécial ne compte pas en attaque. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
+      defender:
+        "Indicatif : chaque héros est testé avec ses propres stats (étoiles, widget) et l'équipement de celui qu'il remplace. Un widget qui n'agit qu'en ralliement ajoute quand même sa létalité et sa santé au héros, mais son bonus spécial ne compte pas en défense. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
+    },
     bestCaveatNoStats:
       "Indicatif : ce rapport ne permet pas d'échanger les stats des héros ; un remplaçant est testé avec celles du héros qu'il remplace et peut être sur- ou sous-estimé. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
     optionsTitle: "Options de la recherche",
@@ -327,8 +326,8 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     duelTie: "Équivalents",
     duelBetter: (name) => `${name} fait mieux`,
     duelRows: (type) => `Selon la part ${ofType(type)}`,
-    duelRowsHint:
-      "Chances de victoire de l'attaquant, puis pertes infligées en moyenne, sur 1 000 combats. À chaque ligne, l'effectif ennemi est réglé pour que le combat soit serré avec le premier héros : compare les deux héros sur une même ligne, pas les lignes entre elles.",
+    duelRowsHint: (player) =>
+      `Chances de victoire du ${player.toLowerCase()}, puis pertes infligées en moyenne, sur 1 000 combats. À chaque ligne, l'effectif ennemi est réglé pour que le combat soit serré avec le premier héros : compare les deux héros sur une même ligne, pas les lignes entre elles.`,
     duelNotClose: "Aucun effectif ennemi testé ne donne un combat serré ici.",
     duelReport: "Avec les armées du rapport",
     duelWith: (name) => `Avec ${name}`,

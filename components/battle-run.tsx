@@ -6,7 +6,7 @@
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { Camp, SimResult } from "@/lib/battle-logic"
+import { otherCamp, type Camp, type SimResult } from "@/lib/battle-logic"
 import { loadResource, peekResource } from "@/lib/jeablist/cache"
 
 const DAY = 24 * 60 * 60 * 1000
@@ -119,4 +119,28 @@ export function Choice<K extends string>({
   )
 }
 
-export const CAMPS: readonly Camp[] = ["attacker", "defender"]
+/** Le numéro d'un camp : le joueur 1 est celui de gauche sur le rapport. */
+export const playerNumber = (camp: Camp, first: Camp): 1 | 2 => (camp === first ? 1 : 2)
+
+/** Le joueur testé, choisi une fois pour toutes les cartes du simulateur. */
+export interface PlayerPick {
+  camp: Camp
+  /** Le camp du joueur 1. */
+  first: Camp
+  onChange: (c: Camp) => void
+}
+
+/** « Joueur 1 · Attaquant » / « Joueur 2 · Défenseur ». */
+export function PlayerChoice({ pick, disabled, label, text }: { pick: PlayerPick; disabled?: boolean; label?: string; text: (n: 1 | 2, camp: Camp) => string }) {
+  return (
+    <div data-player={playerNumber(pick.camp, pick.first)}>
+      <Choice
+        label={label}
+        options={[pick.first, otherCamp(pick.first)].map((c) => ({ key: c, text: text(playerNumber(c, pick.first), c) }))}
+        value={pick.camp}
+        disabled={disabled}
+        onChange={pick.onChange}
+      />
+    </div>
+  )
+}

@@ -6,7 +6,7 @@ import { balance, mixArmy, scaleArmy } from "../lib/battle-lab"
 import { estimateStats, parallelFit, rankStats } from "../lib/battle-stats"
 import { joinerAlerts } from "../lib/battle-alerts"
 import { canSearchAllRound, estimateAllRound, searchAllRound, type AllRoundOptions } from "../lib/battle-allround"
-import { buildFight, emptyFight, readNumber, sanitizeFight, type ManualFight } from "../lib/battle-manual"
+import { buildFight, emptyFight, readNumber, sanitizeFight, swapRoles, tierRows, widgetGaps, type ManualFight } from "../lib/battle-manual"
 import { HEROES } from "../lib/heroes"
 
 type Rec = Record<string, unknown>
@@ -281,7 +281,7 @@ describe("fight entered by hand", () => {
   })
   it("takes the active widgets and special bonuses out of the stats shown", () => {
     const f = filled()
-    f.attacker.special = "27"
+    f.attacker.special = { attack: "27", defense: "27", lethality: "27", health: "27" }
     const q = built(f)
     assert.equal(q.rally, true)
     // Attaque du rally : Petra (attaque +15) ; létalité : Yang (+15) ; défense et santé : rien.
@@ -292,6 +292,52 @@ describe("fight entered by hand", () => {
     // Garnison : seul Triton (défense) agit.
     near(back(q, "defender", 10102, 15), 1000.5, 0.02)
     near(back(q, "defender", 10101, 0), 1000.5, 0.02)
+  })
+  it("takes out the enemy's penalties and the crystal skill, and names each bonus like a report does", () => {
+    const f = filled()
+    f.attacker.malus = { attack: "20", defense: "", lethality: "4,5", health: "" }
+    f.attacker.widgets = { attack: "15", defense: "", lethality: "15", health: "" }
+    f.attacker.crystal.attack = "15"
+    f.defender.crystal.attack = "15"
+    f.defender.widgets = { attack: "", defense: "15", lethality: "", health: "" }
+    const q = built(f)
+    const a = (q.attacker as Side).bonus.buffs
+    const d = (q.defender as Side).bonus.buffs
+    assert.deepEqual([a["10217"], a["10223"], a["10218"], a["10305"], a["10307"], a["10347"]], [2000, 450, undefined, 1500, 1500, undefined])
+    assert.deepEqual([d["10347"], d["10302"], d["10217"]], [1500, 1500, undefined])
+    // Défenseur, attaque : (1 + brute) × 1,15 de cristal / 1,20 de malus reçu.
+    near(((100 + d["10101"] / 100) * 1.15) / 1.2 - 100, 1000.5, 0.02)
+    near((100 + d["10103"] / 100) / 1.045 - 100, 1000.5, 0.02)
+    // Attaquant : ses propres malus ne changent pas ses stats, et le cristal n'agit qu'en défense.
+    near(back(q, "attacker", 10101, 15), 1000.5, 0.02)
+  })
+  it("the widgets read on a capture win over those of the heroes, and a gap is reported", () => {
+    const f = filled()
+    f.attacker.widgets = { attack: "7.5", defense: "", lethality: "15", health: "" }
+    near(back(built(f), "attacker", 10101, 7.5), 1000.5, 0.02)
+    assert.deepEqual(widgetGaps(f, "attacker"), [{ stat: "attack", seen: 7.5, chosen: 15 }])
+    assert.deepEqual(widgetGaps(f, "defender"), [], "nothing read for this side")
+  })
+  it("an average level is split between two tiers", () => {
+    assert.deepEqual(tierRows(10.6, 1000), [{ tier: 11, count: 600 }, { tier: 10, count: 400 }])
+    assert.deepEqual(tierRows(11, 1000), [{ tier: 11, count: 1000 }])
+    const f = filled()
+    f.attacker.troops.infantry.tier = "9,8"
+    f.attacker.troops.infantry.tg = "1"
+    const rows = (built(f).attacker as { troops: Rec[] }).troops.filter((r) => r.type === "infantry")
+    assert.deepEqual(rows, [{ type: "infantry", tier: 10, tg: 1, count: 80000 }, { type: "infantry", tier: 9, tg: 0, count: 20000 }])
+    for (const bad of ["", "0", "11.1", "12", "x"]) {
+      f.attacker.troops.infantry.tier = bad
+      assert.ok("problems" in buildFight(f), bad)
+    }
+  })
+  it("exchanges the roles without losing who is player 1", () => {
+    const f = filled()
+    f.attacker.troops.infantry.count = "5"
+    const s = swapRoles(f)
+    assert.equal(s.first, "defender")
+    assert.equal(s.defender.troops.infantry.count, "5")
+    assert.deepEqual(swapRoles(s), f)
   })
   it("solo and widget-free stats", () => {
     const f = filled()
@@ -341,5 +387,7 @@ describe("fight entered by hand", () => {
     assert.equal(f.attacker.troops.infantry.star, 30)
     assert.deepEqual(f.attacker.joiners, ["", "Saul", "", ""])
     assert.deepEqual(sanitizeFight(JSON.parse(JSON.stringify(filled()))), filled())
+    // Avant les bonus par stat, un brouillon n'avait qu'un nombre.
+    assert.deepEqual(sanitizeFight({ attacker: { special: "27" } }).attacker.special, { attack: "27", defense: "27", lethality: "27", health: "27" })
   })
 })
