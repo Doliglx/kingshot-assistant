@@ -69,6 +69,9 @@ export const HEROES: readonly HeroInfo[] = [
   { id: 50040, name: "Theia", troop: "archer", rarity: "mythic", generation: 9, widget: { scope: "defender", stat: "attack" }, joinerSkill: "Forest Snare", skills: [{ id: 500404, name: "Forest Snare", slot: 4, joiner: true }, { id: 500405, name: "Warding Wood", slot: 5, joiner: false }, { id: 500406, name: "Green Rage", slot: 6, joiner: false }] },
 ]
 
+/** Bonus spécial d'une arme exclusive selon son niveau (1 à 10), en %, le même pour tous les héros (catalogue jeablist). */
+export const WIDGET_PCT = [0, 5, 5, 7.5, 7.5, 10, 10, 12.5, 12.5, 15] as const
+
 export const heroByName = (name: string): HeroInfo | undefined => HEROES.find((h) => h.name === name)
 
 /** Chemin du portrait d'un héros (null si le héros est inconnu). */

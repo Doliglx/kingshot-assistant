@@ -55,7 +55,7 @@ export const HEROES_TEXT: Record<Lang, HeroesText> = {
   },
   fr: {
     title: "Mes héros",
-    note: "Coche les héros que tu possèdes, touche leurs étoiles comme dans le jeu (6 branches par étoile ; le centre remplit toute l'étoile, − et + ajustent d'une branche) et indique le niveau de leur arme (0 à 10). Le simulateur de combat s'en sert pour proposer les héros du leader. Gardé sur ce téléphone et dans les sauvegardes.",
+    note: "Coche les héros que tu possèdes, touche leurs étoiles comme dans le jeu (6 branches par étoile ; le centre remplit toute l'étoile, − et + ajustent d'une branche) et indique le niveau de leur widget (0 à 10). Le simulateur de combat s'en sert pour proposer les héros du leader. Gardé sur ce téléphone et dans les sauvegardes.",
     count: (n) => (n === 0 ? "Aucun héros renseigné" : `${n} héros renseigné${n === 1 ? "" : "s"}`),
     edit: "Modifier",
     close: "Fermer",
@@ -67,14 +67,14 @@ export const HEROES_TEXT: Record<Lang, HeroesText> = {
     starLess: "une branche de moins",
     starMore: "une branche de plus",
     starValue: (full, petals) => `${full} étoile${full > 1 ? "s" : ""}${petals > 0 ? ` + ${petals}/6` : ""}`,
-    widget: "Arme",
+    widget: "Widget",
     widgetScope: (scope, stat) =>
-      `Arme : ${STAT_FR[stat] ?? stat}, ${scope === "rally" ? "en attaque / rally" : scope === "defender" ? "en défense seulement" : scope}`,
-    noWidget: "Pas d'arme",
+      `Widget : ${STAT_FR[stat] ?? stat}, ${scope === "rally" ? "en attaque / rally" : scope === "defender" ? "en défense seulement" : scope}`,
+    noWidget: "Pas de widget",
     clear: "Effacer mes héros",
     clearConfirm: "Effacer tous les héros renseignés ?",
-    simButton: "Renseigner mes héros et armes",
-    simUsing: (n) => `Héros du leader : tes ${n} héros des Réglages, avec leurs étoiles et leurs armes.`,
+    simButton: "Renseigner mes héros et widgets",
+    simUsing: (n) => `Héros du leader : tes ${n} héros des Réglages, avec leurs étoiles et leurs widgets.`,
     simEmpty: "Renseigne tes héros dans les Réglages pour des propositions à ton niveau.",
   },
 }

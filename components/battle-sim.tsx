@@ -38,11 +38,18 @@ import {
   type TroopType,
 } from "@/lib/battle-logic"
 import { QUICK_RUNS, estimateCalls, findBest, mixCounts, type BestConfig, type SearchOptions, type SearchPhase } from "@/lib/battle-search"
+import { release, reserve, type Pacer } from "@/lib/battle-pacer"
+import { joinerAlerts } from "@/lib/battle-alerts"
 import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { BATTLE_TEXT } from "@/lib/locales/battle"
+import { BATTLE_LAB_TEXT, type BattleLabText } from "@/lib/locales/battle-lab"
 import { HEROES_TEXT } from "@/lib/locales/heroes"
 import { HeroAvatar, HeroStrip } from "@/components/hero-avatar"
 import { HeroDuel } from "@/components/hero-duel"
+import { StatPrioritiesCard } from "@/components/stat-priorities"
+import { AllRoundCard } from "@/components/all-round"
+import { ManualFightForm } from "@/components/manual-fight"
+import type { BattleRunner } from "@/components/battle-run"
 import { TroopIcon } from "@/components/troop-icon"
 import { useRoster } from "@/components/hero-roster-panel"
 import { ownedCount, rosterGeneration } from "@/lib/hero-roster"
@@ -50,11 +57,9 @@ import { openSettingsSection } from "@/lib/nav-intent"
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
-/** Espacement des départs : 60 / min jusqu'à 100 combats, 12 / min au-delà (limites de l'API), avec une petite marge. */
-const GAP_MS = 1020
-const DEEP_GAP_MS = 5100
 
 interface Base {
+  /** ID de mail du rapport, ou « manual:… » pour un combat saisi à la main. */
   mailId: string
   request: Record<string, unknown>
   result: SimResult
@@ -74,6 +79,7 @@ export function BattleSimModule() {
   const { lang, locale } = useSettings()
   const token = useToken()
   const T = BATTLE_TEXT[lang]
+  const L = BATTLE_LAB_TEXT[lang]
   const HT = HEROES_TEXT[lang]
   const E = SCREEN_TEXT[lang].home.errors
   const roster = useRoster()
@@ -101,9 +107,10 @@ export function BattleSimModule() {
   const [showOptions, setShowOptions] = useState(false)
 
   const [running, setRunning] = useState(false)
-  const [dueling, setDueling] = useState(false)
-  /** Une seule série de simulations à la fois. */
-  const locked = running || dueling
+  /** L'analyse en cours (comparaison, stats, passe-partout). Une seule série de simulations à la fois. */
+  const [active, setActive] = useState<"duel" | "stats" | "allround" | null>(null)
+  const locked = running || active !== null
+  const [showManual, setShowManual] = useState(false)
   const [phase, setPhase] = useState<SearchPhase>("stats")
   const [done, setDone] = useState(0)
   const [total, setTotal] = useState(0)
@@ -114,7 +121,7 @@ export function BattleSimModule() {
   const aliveRef = useRef(true)
   /** Numéro de la recherche en cours : l'arrêter le change, et ses appels encore en attente ne partent plus. */
   const runRef = useRef(0)
-  const pacerRef = useRef({ next: 0, nextDeep: 0 })
+  const pacerRef = useRef<Pacer>({ next: 0, nextDeep: 0 })
   const memoRef = useRef(new Map<string, SimResult>())
   const autoRef = useRef<string | null>(null)
 
@@ -204,11 +211,7 @@ export function BattleSimModule() {
     if (hit) return hit
     const deep = typeof body.runs === "number" && body.runs > QUICK_RUNS
     const now = Date.now()
-    const p = pacerRef.current
-    let at = Math.max(now, p.next)
-    if (deep) at = Math.max(at, p.nextDeep)
-    p.next = at + GAP_MS
-    if (deep) p.nextDeep = at + DEEP_GAP_MS
+    const at = reserve(pacerRef.current, deep, now)
     // Attente par petits pas : un arrêt répond tout de suite, même pour un appel prévu plus tard.
     for (let left = at - now; left > 0 && !stopped(); left = at - Date.now()) await sleep(Math.min(left, 200))
     if (stopped()) throw new Error("stopped")
@@ -220,10 +223,7 @@ export function BattleSimModule() {
   /** Arrête la recherche ; les créneaux réservés par les appels jamais envoyés sont libérés. */
   const stopSearch = () => {
     runRef.current += 1
-    const now = Date.now()
-    const p = pacerRef.current
-    p.next = Math.min(p.next, now + GAP_MS)
-    p.nextDeep = Math.min(p.nextDeep, now + DEEP_GAP_MS)
+    release(pacerRef.current, Date.now())
   }
 
   /** Meilleure configuration : celle gardée pour ces options si elle existe, sinon une nouvelle recherche. */
@@ -279,7 +279,7 @@ export function BattleSimModule() {
     setInputError(null)
     setReportError(null)
     setBusy(true)
-    const loaded = await loadResource(`sim-report:${id}`, DAY, async () => {
+    const loaded = await loadResource(`sim-report2:${id}`, DAY, async () => {
       const raw = await simulateReport(id, token)
       const request = extractRequest(raw)
       if (!request) throw new ApiError("http", 200)
@@ -290,17 +290,38 @@ export function BattleSimModule() {
       setReportError(loaded.error === "http" ? T.noArmy : errorText(loaded.error ?? "http"))
       return
     }
-    const totals = typeTotals(loaded.value.request)
+    openFight(id, loaded.value.request, loaded.value.result)
+  }
+
+  /** Ouvre un combat (rapport ou saisie) : tout ce qui concernait le précédent est effacé. */
+  const openFight = (id: string, request: Record<string, unknown>, result: SimResult) => {
+    const totals = typeTotals(request)
     memoRef.current.clear()
     autoRef.current = null
-    setBase({ mailId: id, request: loaded.value.request, result: loaded.value.result, totals })
+    setBase({ mailId: id, request, result, totals })
     setMixInputs(mixOf(totals))
     setManual(null)
     setManualError(null)
     setBest(null)
     setBestMessage(null)
-    // Un autre rapport repart de sa propre génération ; le même rapport garde les options choisies.
+    // Un autre combat repart de sa propre génération ; le même garde les options choisies.
     if (id !== base?.mailId) setGenInput(null)
+  }
+
+  /** Combat saisi à la main : simulé une fois, puis traité comme un rapport. */
+  const loadManual = async (request: Record<string, unknown>) => {
+    if (!token || busy || locked) return
+    setInputError(null)
+    setReportError(null)
+    setBusy(true)
+    try {
+      const result = await paced({ ...request, runs: QUICK_RUNS }, token)
+      openFight(`manual:${hashText(JSON.stringify(request))}`, request, result)
+      setShowManual(false)
+    } catch (e) {
+      setReportError(errorText(kindOf(e)))
+    }
+    setBusy(false)
   }
 
   const typedMix = mixFromPercents({
@@ -329,6 +350,20 @@ export function BattleSimModule() {
   const topTier = (k: TroopType): number => (base ? troopRows(base.request, "attacker", k)[0]?.tier ?? 10 : 10)
   const opts = searchOptions()
   const estimate = base && catalog && opts ? estimateCalls(base.request, catalog, opts) : 0
+
+  /** Ce que reçoit chaque carte d'analyse. */
+  const runnerFor = (id: "duel" | "stats" | "allround", tk: string): BattleRunner => ({
+    locked: locked || manualBusy || busy,
+    running: active === id,
+    onRunning: (on) => setActive(on ? id : null),
+    startRun: () => {
+      const run = ++runRef.current
+      return (body) => paced(body, tk, run)
+    },
+    onStop: stopSearch,
+    errorOf: (e) => errorText(kindOf(e)),
+  })
+  const alerts = base ? joinerAlerts(base.request, base.result, catalog?.joinersCounted) : []
 
   const resultRows = (r: SimResult, title: string): ReactNode => (
     <div className="space-y-1">
@@ -465,11 +500,41 @@ export function BattleSimModule() {
               {busy ? T.simulating : T.simulate}
             </Button>
           </form>
+          {token && (
+            <Button type="button" variant="ghost" onClick={() => setShowManual((v) => !v)} aria-expanded={showManual} className="h-auto min-h-10 w-full whitespace-normal">
+              {showManual ? L.manualClose : L.manualOpen}
+            </Button>
+          )}
+          {token && showManual && (
+            <ManualFightForm roster={roster} disabled={busy || locked || manualBusy} busy={busy} onSubmit={(q) => void loadManual(q)} T={T} L={L} HT={HT} />
+          )}
           {inputError && <p className="text-sm text-destructive">{inputError}</p>}
           {reportError && <p className="text-sm text-destructive">{reportError}</p>}
           {token === null && <p className="text-sm text-muted-foreground">{T.needToken}</p>}
         </CardContent>
       </Card>
+
+      {base && alerts.length > 0 && (
+        <Card className="gap-3 border-destructive/50 bg-card py-4" data-card="alerts">
+          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-destructive">{L.alertTitle}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 px-4">
+            {alerts.map((a, i) => (
+              <div key={i} data-alert={`${a.camp}-${a.hero}`} className="flex items-start gap-3">
+                <HeroAvatar name={a.hero} size={36} />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-sm font-semibold">
+                    {L.camp[a.camp]} · {L.alertLost(a.lost)}
+                  </p>
+                  <p className="text-sm leading-relaxed text-muted-foreground">{alertText(a, L)}</p>
+                </div>
+              </div>
+            ))}
+            <p className="text-xs leading-relaxed text-muted-foreground">{L.alertNote}</p>
+          </CardContent>
+        </Card>
+      )}
 
       {base && (
         <Card className="gap-3 border-border/50 bg-card py-4" data-card="best">
@@ -582,15 +647,26 @@ export function BattleSimModule() {
           joinerLevel={joinerLv ?? 5}
           T={T}
           locale={locale}
-          locked={locked || manualBusy}
-          running={dueling}
-          onRunning={setDueling}
-          startRun={() => {
-            const run = ++runRef.current
-            return (body) => paced(body, token, run)
-          }}
-          onStop={stopSearch}
-          errorOf={(e) => errorText(kindOf(e))}
+          {...runnerFor("duel", token)}
+        />
+      )}
+
+      {base && token && (
+        <StatPrioritiesCard key={`stats-${base.mailId}`} mailId={base.mailId} request={base.request} runner={runnerFor("stats", token)} T={T} L={L} locale={locale} />
+      )}
+
+      {base && catalog && token && (
+        <AllRoundCard
+          key={`all-${base.mailId}`}
+          mailId={base.mailId}
+          request={base.request}
+          catalog={catalog}
+          options={opts && { ...opts, generation: gen }}
+          optionsKey={bestKey(base.mailId)}
+          runner={runnerFor("allround", token)}
+          T={T}
+          L={L}
+          locale={locale}
         />
       )}
 
@@ -609,6 +685,7 @@ export function BattleSimModule() {
                 )}
               </div>
             )}
+            {base.mailId.startsWith("manual:") && <p className="text-sm font-semibold">{L.manualLoaded}</p>}
             {resultRows(base.result, T.simFight(base.result.runs ?? QUICK_RUNS))}
             <div className="space-y-1 border-t border-border/50 pt-3">
               <ArmyBlock request={base.request} side="attacker" title={T.composition} labels={T.troop} locale={locale} />
@@ -661,6 +738,11 @@ export function BattleSimModule() {
       {base && <p className="px-1 text-xs leading-relaxed text-muted-foreground">{T.caveat}</p>}
     </div>
   )
+}
+
+function alertText(a: ReturnType<typeof joinerAlerts>[number], L: BattleLabText): string {
+  if (a.kind === "useless") return L.alertUseless(a.hero, a.skill)
+  return a.leader ? L.alertLeader(a.hero, a.skill) : L.alertDuplicate(a.hero, a.skill)
 }
 
 function gainText(best: SimResult, real: SimResult, locale: string): string {

@@ -276,15 +276,15 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     rallyGen: "Générations de héros débloquées",
     rallyGenOption: (g) => `Jusqu'à la gén. ${g}`,
     rallyStar: "Étoiles",
-    rallyWidget: "Arme",
+    rallyWidget: "Widget",
     rallyJoinerLv: "Comp. joiner",
-    rallySame2: "Pour les héros remplaçants. Étoiles et arme vides = comme le héros remplacé.",
-    rallyLevelsBad: (s, w) => `Étoiles de 1 à ${s}, arme de 0 à ${w}, compétence de joiner de 1 à 5. Laisse étoiles et arme vides pour garder le niveau du héros remplacé.`,
+    rallySame2: "Pour les héros remplaçants. Étoiles et widget vides = comme le héros remplacé.",
+    rallyLevelsBad: (s, w) => `Étoiles de 1 à ${s}, widget de 0 à ${w}, compétence de joiner de 1 à 5. Laisse étoiles et widget vides pour garder le niveau du héros remplacé.`,
     rallyOwned: "Héros disponibles (touche pour retirer un héros que personne du rally n'a) :",
     rallyJoinersOwned: "Joiners disponibles dans ton alliance (touche pour retirer un héros que personne n'a) :",
     rallyFree: (n) => `${n === 1 ? "1 place" : `${n} places`} : aucun joiner testé n'apporte plus dans le simulateur (par exemple un double qui ne se cumule pas).`,
     rallyCaveat:
-      "Un héros remplaçant garde l'équipement du héros qu'il remplace, avec les étoiles et le niveau d'arme choisis plus haut (ou ceux du héros remplacé). Les compétences de joiner utilisent le niveau choisi plus haut. En attaque, une arme qui n'agit qu'en défense est comptée à 0, pour tous les héros comparés. Les bonus déjà inclus dans les stats du rapport (dont, probablement, les armes actives des héros d'origine) restent comptés : un remplacement peut être un peu surestimé. Vérifie que ces héros sont bien disponibles.",
+      "Un héros remplaçant garde l'équipement du héros qu'il remplace, avec les étoiles et le niveau de widget choisis plus haut (ou ceux du héros remplacé). Les compétences de joiner utilisent le niveau choisi plus haut. En attaque, un widget qui n'agit qu'en défense est compté à 0, pour tous les héros comparés. Les bonus déjà inclus dans les stats du rapport (dont, probablement, les widgets actifs des héros d'origine) restent comptés : un remplacement peut être un peu surestimé. Vérifie que ces héros sont bien disponibles.",
     caveat:
       "Résultats indicatifs : le modèle du site estime les stats au-delà de TG 5 et surestime les pertes des rallies. Les troupes des joueurs du rally sont supposées disponibles.",
     bestTitle: "Meilleure configuration",
@@ -296,7 +296,7 @@ export const BATTLE_TEXT: Record<Lang, BattleText> = {
     bestVsReal: (gain) => `${gain} de pertes infligées par rapport au rapport tel quel (héros, joiners et répartition ; 1 000 combats chacun).`,
     bestSame: "La configuration du rapport est déjà la meilleure testée.",
     bestCaveat:
-      "Indicatif : chaque héros est testé avec ses propres stats (étoiles, arme) et l'équipement de celui qu'il remplace. Une arme qui n'agit qu'en défense ajoute quand même sa létalité et sa santé au héros, mais son bonus spécial ne compte pas en attaque. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
+      "Indicatif : chaque héros est testé avec ses propres stats (étoiles, widget) et l'équipement de celui qu'il remplace. Un widget qui n'agit qu'en défense ajoute quand même sa létalité et sa santé au héros, mais son bonus spécial ne compte pas en attaque. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
     bestCaveatNoStats:
       "Indicatif : ce rapport ne permet pas d'échanger les stats des héros ; un remplaçant est testé avec celles du héros qu'il remplace et peut être sur- ou sous-estimé. Les effectifs gardent le total du rapport et son mélange de tiers / TG.",
     optionsTitle: "Options de la recherche",
