@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { SettingsProvider } from '@/components/app-settings'
 import { SheetsProvider } from '@/components/action-sheet'
+import { THEME_BACKGROUND, THEME_BOOT_SCRIPT } from '@/lib/theme'
 import './globals.css'
 
 const _geist = Geist({ subsets: ['latin', 'latin-ext', 'cyrillic'] })
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#000000',
+  themeColor: THEME_BACKGROUND.dark,
 }
 
 export default function RootLayout({
@@ -28,7 +29,11 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className="dark">
+    // The script below may turn "dark" into "light" before React starts.
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="font-sans antialiased">
         <SettingsProvider>
           <SheetsProvider>{children}</SheetsProvider>

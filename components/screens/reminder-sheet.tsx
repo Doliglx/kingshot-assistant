@@ -3,6 +3,7 @@
 // Feuille pour ajouter un rappel à un événement, et voir ou supprimer ceux qu'il a déjà.
 
 import { useEffect, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { Trash2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useSettings } from "@/components/app-settings"
@@ -109,7 +110,8 @@ export function ReminderSheet({
 
   const mine = [...reminders].sort((a, b) => fireAtMs(a) - fireAtMs(b))
 
-  return (
+  // Attachée au document : sinon la barre d'onglets passe par-dessus.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center">
       <button
         type="button"
@@ -233,6 +235,7 @@ export function ReminderSheet({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

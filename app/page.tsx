@@ -178,7 +178,9 @@ export default function KingshotAssistant() {
             <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
               <button
                 type="button"
-                onClick={close}
+                onClick={() => {
+                  if (!handleBack()) close()
+                }}
                 aria-label={t.common.back}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-card/80 transition hover:border-primary/40 active:scale-95"
               >

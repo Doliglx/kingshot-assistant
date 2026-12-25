@@ -48,7 +48,8 @@ export async function collectBackupData(): Promise<BackupData> {
  */
 export async function applyBackupData(d: BackupData): Promise<void> {
   const writes: [string, string | null][] = []
-  if (d.settings) writes.push([KEYS.settings, JSON.stringify(d.settings)])
+  // What a backup does not hold (kingdom, favourite module, theme of an old backup) stays as it is.
+  if (d.settings) writes.push([KEYS.settings, JSON.stringify({ ...(json(KEYS.settings) as object | undefined), ...d.settings })])
   if (d.order) writes.push([KEYS.order, isDefaultOrder(d.order) ? null : JSON.stringify(d.order)])
   if (d.textArt) writes.push([KEYS.textArt, JSON.stringify(d.textArt)])
   if (d.textArtWidth !== undefined) writes.push([KEYS.textArtWidth, String(d.textArtWidth)])

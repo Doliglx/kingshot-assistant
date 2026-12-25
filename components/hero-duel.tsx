@@ -11,7 +11,7 @@ import { TroopIcon } from "@/components/troop-icon"
 import { fmt } from "@/components/screens/parts"
 import { cn } from "@/lib/utils"
 import { duplicatesOf, hashText, heroName, leaderHeroes, outcome, usesJoiners, type CatalogHero, type SimCatalog, type SimResult, type TroopType } from "@/lib/battle-logic"
-import { PlayerChoice, playerNumber, type PlayerPick } from "@/components/battle-run"
+import { playerNumber, type PlayerPick } from "@/components/battle-run"
 import {
   compareHeroes,
   duelHeroes,
@@ -90,7 +90,6 @@ export function HeroDuel({
       </CardHeader>
       <CardContent className="space-y-4 px-4">
         <p className="text-sm leading-relaxed text-muted-foreground">{T.duelIntro}</p>
-        <PlayerChoice pick={pick} disabled={locked} label={R.tested} text={R.player} />
         {content}
       </CardContent>
     </Card>

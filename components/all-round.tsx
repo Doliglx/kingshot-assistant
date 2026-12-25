@@ -8,13 +8,12 @@ import { Button } from "@/components/ui/button"
 import { HeroAvatar, HeroStrip } from "@/components/hero-avatar"
 import { TroopIcon } from "@/components/troop-icon"
 import { fmt } from "@/components/screens/parts"
-import { PlayerChoice, RunProgress, useBattleRun, type BattleRunner, type PlayerPick } from "@/components/battle-run"
-import { TROOP_TYPES, hashText, usesJoiners, type Mix, type SimCatalog } from "@/lib/battle-logic"
+import { RunProgress, useBattleRun, type BattleRunner } from "@/components/battle-run"
+import { TROOP_TYPES, hashText, usesJoiners, type Camp, type Mix, type SimCatalog } from "@/lib/battle-logic"
 import { canSearchAllRound, estimateAllRound, searchAllRound, type AllRound, type AllRoundOptions, type AllRoundPhase } from "@/lib/battle-allround"
 import { heroByName } from "@/lib/heroes"
 import type { BattleText } from "@/lib/locales/battle"
 import type { BattleLabText } from "@/lib/locales/battle-lab"
-import type { BattleReportText } from "@/lib/locales/battle-report"
 
 const pct = (x: number) => Math.round(x * 100)
 /** Infanterie, cavalerie, archers : le même ordre que la répartition. */
@@ -27,19 +26,18 @@ const ratio = (m: Mix) => TROOP_TYPES.map((k) => pct(m[k])).join(" / ")
 export function AllRoundCard({
   mailId,
   request,
-  pick,
+  camp,
   catalog,
   options,
   optionsKey,
   runner,
   T,
   L,
-  R,
   locale,
 }: {
   mailId: string
   request: Record<string, unknown>
-  pick: PlayerPick
+  camp: Camp
   catalog: SimCatalog
   /** Null si les options de la recherche ne sont pas valables. */
   options: AllRoundOptions | null
@@ -48,10 +46,8 @@ export function AllRoundCard({
   runner: BattleRunner
   T: BattleText
   L: BattleLabText
-  R: BattleReportText
   locale: string
 }) {
-  const camp = pick.camp
   const { progress, shown, message, run } = useBattleRun<{ phase: AllRoundPhase; done: number; total: number }, AllRound>(runner, L.stopped)
   const possible = canSearchAllRound(request)
   const est = possible && options ? estimateAllRound(request, camp, catalog, options) : null
@@ -72,7 +68,6 @@ export function AllRoundCard({
           <p className="text-sm text-muted-foreground">{L.allUnavailable}</p>
         ) : (
           <>
-            <PlayerChoice pick={pick} disabled={runner.locked} label={R.tested} text={R.player} />
             {runner.running ? (
               <RunProgress
                 label={L.allPhase[progress?.phase ?? "stats"]}

@@ -10,6 +10,8 @@ import {
   summarize,
   type BackupData,
 } from "../lib/backup"
+import { applyBackupData } from "../lib/backup-storage"
+import { KEYS } from "../lib/storage-keys"
 import { EXAMPLE_ART } from "../lib/text-art"
 
 const sample = (): BackupData => ({
@@ -107,6 +109,33 @@ describe("backup: refuses what it should", () => {
   it("rejects a newer format and an oversized text", () => {
     assert.throws(() => parseBackup('{"app":"kingshot-assistant","format":99,"data":{}}'), (e: unknown) => (e as BackupError).code === "newer")
     assert.throws(() => parseBackup("x".repeat(MAX_BACKUP_CHARS + 1)), (e: unknown) => (e as BackupError).code === "too-big")
+  })
+})
+
+describe("backup: theme", () => {
+  it("keeps the theme, and leaves it out when it is missing or unknown", async () => {
+    const out = await openBackup(await createBackup({ settings: { lang: "fr", hue: 20, theme: "system" } }))
+    assert.deepEqual(out.settings, { lang: "fr", hue: 20, theme: "system" })
+    assert.deepEqual(sanitizeBackupData({ settings: { lang: "fr", hue: 20, theme: "neon" } }).settings, { lang: "fr", hue: 20 })
+  })
+
+  it("restores over the current settings without losing what the file does not hold", async () => {
+    const store = new Map<string, string>([[KEYS.settings, JSON.stringify({ lang: "en", hue: 1, theme: "light", kingdom: 1167, favorite: "rss" })]])
+    const g = globalThis as { localStorage?: unknown }
+    const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
+    Object.defineProperty(g, "localStorage", {
+      configurable: true,
+      value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
+    })
+    try {
+      await applyBackupData({ settings: { lang: "fr", hue: 20 } })
+      assert.deepEqual(JSON.parse(store.get(KEYS.settings)!), { lang: "fr", hue: 20, theme: "light", kingdom: 1167, favorite: "rss" })
+      await applyBackupData({ settings: { lang: "fr", hue: 20, theme: "dark" } })
+      assert.equal(JSON.parse(store.get(KEYS.settings)!).theme, "dark")
+    } finally {
+      if (before) Object.defineProperty(globalThis, "localStorage", before)
+      else delete g.localStorage
+    }
   })
 })
 

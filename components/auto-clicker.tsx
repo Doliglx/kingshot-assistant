@@ -1072,8 +1072,8 @@ export function AutoClicker() {
                   className="min-w-0 flex-1 accent-[var(--primary)]"
                   aria-label={a.markerSize}
                 />
-                {/* Live preview at real size (1 dp ≈ 1 CSS px) */}
-                <span className="flex h-24 w-24 shrink-0 items-center justify-center">
+                {/* Live preview at real size (1 dp ≈ 1 CSS px); a dark backdrop on the light theme, like the game behind the marker */}
+                <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-[#2b2624] dark:bg-transparent">
                   <span
                     className="flex items-center justify-center rounded-full border-2 border-white bg-primary/70 font-bold text-white"
                     style={{

@@ -42,7 +42,7 @@ export function TabBar({ tab, onTab, hidden }: { tab: Tab; onTab: (next: Tab) =>
       )}
     >
       {/* Anneau respirant, comme la tuile du module favori (classe tile-breathe). Test : à retirer si trop chargé. */}
-      <nav className="relative flex rounded-full border border-white/10 bg-black p-[6px] shadow-2xl shadow-black tile-breathe">
+      <nav className="relative flex rounded-full border border-foreground/10 bg-card p-[6px] shadow-2xl shadow-black/20 tile-breathe dark:shadow-black">
         <span
           aria-hidden
           className="tab-dot absolute left-0 top-0 rounded-full bg-primary"

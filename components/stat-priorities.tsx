@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { TroopIcon } from "@/components/troop-icon"
 import { fmt } from "@/components/screens/parts"
-import { PlayerChoice, RunProgress, useBattleRun, type BattleRunner, type PlayerPick } from "@/components/battle-run"
+import { RunProgress, useBattleRun, type BattleRunner } from "@/components/battle-run"
+import type { Camp } from "@/lib/battle-logic"
 import { STAT_POINTS, canRankStats, estimateStats, rankStats, type StatPriorities } from "@/lib/battle-stats"
 import type { BattleText } from "@/lib/locales/battle"
 import type { BattleLabText } from "@/lib/locales/battle-lab"
@@ -15,7 +16,7 @@ import type { BattleReportText } from "@/lib/locales/battle-report"
 export function StatPrioritiesCard({
   mailId,
   request,
-  pick,
+  camp,
   runner,
   T,
   L,
@@ -24,14 +25,13 @@ export function StatPrioritiesCard({
 }: {
   mailId: string
   request: Record<string, unknown>
-  pick: PlayerPick
+  camp: Camp
   runner: BattleRunner
   T: BattleText
   L: BattleLabText
   R: BattleReportText
   locale: string
 }) {
-  const camp = pick.camp
   const possible = canRankStats(request, camp)
   const { progress, shown, message, run } = useBattleRun<{ done: number; total: number }, StatPriorities>(runner, L.stopped)
   const est = possible ? estimateStats(request, camp) : { quick: 0, deep: 0 }
@@ -46,7 +46,6 @@ export function StatPrioritiesCard({
       </CardHeader>
       <CardContent className="space-y-4 px-4">
         <p className="text-sm leading-relaxed text-muted-foreground">{L.statsIntro(STAT_POINTS)}</p>
-        <PlayerChoice pick={pick} disabled={runner.locked} label={R.tested} text={R.player} />
         {!possible ? (
           <p className="text-sm text-muted-foreground">{R.noStats}</p>
         ) : runner.running ? (

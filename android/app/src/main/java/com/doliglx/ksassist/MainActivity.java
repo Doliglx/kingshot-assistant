@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         // App-local plugins must be registered before super.onCreate().
         registerPlugin(RallyOverlayPlugin.class);
         registerPlugin(AutoClickerPlugin.class);
+        registerPlugin(AppThemePlugin.class);
         super.onCreate(savedInstanceState);
         // No scrollbar over the content: the app should not look like a web page.
         getBridge().getWebView().setVerticalScrollBarEnabled(false);

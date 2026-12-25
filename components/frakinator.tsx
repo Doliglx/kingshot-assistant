@@ -183,7 +183,7 @@ export function Frakinator() {
           </CardTitle>
         </CardHeader>
         <CardContent className="px-4">
-          <div className="mb-4 rounded-xl bg-black/30 p-4 font-mono">
+          <div className="mb-4 rounded-xl bg-muted/50 p-4 dark:bg-black/30 font-mono">
             {calculated ? (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">{t.frak.optimum}</p>

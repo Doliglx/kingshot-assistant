@@ -2,9 +2,10 @@
 
 // Module « Simulateur de combat » : rejoue avec le simulateur jeablist (Premium) un rapport partagé
 // dans le chat, lu sur des captures ou saisi à la main, et cherche aussitôt la meilleure configuration
-// (héros du leader, joiners, répartition). Chaque test se fait pour le joueur 1 ou le joueur 2.
+// (héros du leader, joiners, répartition). Un menu mène à chaque fonction, sur sa propre page ;
+// le joueur testé (1 ou 2) est choisi une fois pour toutes.
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -21,6 +22,8 @@ import {
   cleanMailId,
   extractRequest,
   hashText,
+  heroName,
+  leaderHeroes,
   levelInput,
   mixFromPercents,
   mixOf,
@@ -30,7 +33,6 @@ import {
   parseSimResult,
   reportGeneration,
   sideTotals,
-  totalOf,
   troopRows,
   usesJoiners,
   type Camp,
@@ -44,9 +46,12 @@ import { release, reserve, type Pacer } from "@/lib/battle-pacer"
 import { joinerAlerts } from "@/lib/battle-alerts"
 import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { BATTLE_TEXT } from "@/lib/locales/battle"
-import { BATTLE_LAB_TEXT, type BattleLabText } from "@/lib/locales/battle-lab"
+import { BATTLE_LAB_TEXT } from "@/lib/locales/battle-lab"
 import { BATTLE_REPORT_TEXT } from "@/lib/locales/battle-report"
+import { BATTLE_MENU_TEXT, FIGHT_SOURCES, type FightSource, type SimFunction } from "@/lib/locales/battle-menu"
 import { HEROES_TEXT } from "@/lib/locales/heroes"
+import { AlertsCard, FightCard, Row } from "@/components/battle-fight"
+import { BackLink, FightSummary, RunningBar, SimMenu } from "@/components/battle-menu"
 import { HeroAvatar, HeroStrip } from "@/components/hero-avatar"
 import { HeroDuel } from "@/components/hero-duel"
 import { StatPrioritiesCard } from "@/components/stat-priorities"
@@ -61,6 +66,7 @@ import type { ManualFight } from "@/lib/battle-manual"
 import { sidesFromFight, sidesFromManual } from "@/lib/frak-json"
 import { ownedCount, rosterGeneration } from "@/lib/hero-roster"
 import { openSettingsSection } from "@/lib/nav-intent"
+import { onBack } from "@/lib/back-stack"
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
@@ -93,8 +99,13 @@ export function BattleSimModule() {
   const L = BATTLE_LAB_TEXT[lang]
   const R = BATTLE_REPORT_TEXT[lang]
   const HT = HEROES_TEXT[lang]
+  const M = BATTLE_MENU_TEXT[lang]
   const E = SCREEN_TEXT[lang].home.errors
   const roster = useRoster()
+  /** Ce qui est à l'écran : le choix du combat, le menu, ou une fonction. */
+  const [view, setView] = useState<"source" | "menu" | SimFunction>("source")
+  const [source, setSource] = useState<FightSource>("id")
+  const rootRef = useRef<HTMLDivElement>(null)
   const [mailInput, setMailInput] = useState("")
   const [inputError, setInputError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -127,7 +138,6 @@ export function BattleSimModule() {
   /** L'analyse en cours (comparaison, stats, passe-partout). Une seule série de simulations à la fois. */
   const [active, setActive] = useState<"duel" | "stats" | "allround" | null>(null)
   const locked = running || active !== null
-  const [showManual, setShowManual] = useState(false)
   /** Le combat lu sur les dernières captures, et le numéro de cette lecture (une nouvelle remplace le formulaire). */
   const [captured, setCaptured] = useState<{ n: number; read: Captured } | null>(null)
   const [phase, setPhase] = useState<SearchPhase>("stats")
@@ -161,6 +171,17 @@ export function BattleSimModule() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, token, catalog])
+
+  // Une page s'ouvre toujours par le haut.
+  useLayoutEffect(() => {
+    let box: HTMLElement | null = rootRef.current
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+    if (box) box.scrollTop = 0
+  }, [view])
+
+  // Retour (bouton Android, flèche du haut ou Échap) : d'une page vers le menu, avant de quitter le module.
+  const nested = view !== "menu" && base !== null
+  useEffect(() => (nested ? onBack(() => setView("menu")) : undefined), [nested])
 
   // Quitter le module arrête une recherche en cours.
   useEffect(() => {
@@ -316,13 +337,15 @@ export function BattleSimModule() {
       return
     }
     openFight({ mailId: id, request: loaded.value.request, result: loaded.value.result, first: "attacker", entry: null })
-    closeForm()
   }
 
-  /** Rouvert plus tard, le formulaire reprend le brouillon, corrections comprises, et non la lecture brute. */
-  const closeForm = () => {
-    setShowManual(false)
+  /** Une autre façon de donner le combat : le formulaire reprendra le brouillon, corrections comprises, et non la lecture brute. */
+  const pickSource = (next: FightSource) => {
+    if (next === source) return
+    setSource(next)
     setCaptured(null)
+    setInputError(null)
+    setReportError(null)
   }
 
   /** Ouvre un combat (rapport ou saisie) : tout ce qui concernait le précédent est effacé. */
@@ -330,6 +353,10 @@ export function BattleSimModule() {
     memoRef.current.clear()
     autoRef.current = null
     setBase(next)
+    setView("menu")
+    // Rouvert plus tard, le formulaire reprend le brouillon corrigé, et non la lecture brute des captures.
+    setCaptured(null)
+    setSource((x) => (x === "captures" ? "manual" : x))
     setCamp(next.first)
     setMixInputs(mixOf(sideTotals(next.request, next.first)))
     setManual(null)
@@ -362,11 +389,16 @@ export function BattleSimModule() {
     try {
       const result = await paced({ ...request, runs: QUICK_RUNS }, token)
       openFight({ mailId: `manual:${hashText(JSON.stringify([request, entry.first]))}`, request, result, first: entry.first, entry })
-      closeForm()
     } catch (e) {
       setReportError(errorText(kindOf(e)))
     }
     setBusy(false)
+  }
+
+  /** Reprend une répartition trouvée dans la page « Tester une répartition ». */
+  const tryMix = (m: Mix) => {
+    setMixInputs(m)
+    setView("mix")
   }
 
   const typedMix = mixFromPercents({
@@ -408,11 +440,12 @@ export function BattleSimModule() {
     onStop: stopSearch,
     errorOf: (e) => errorText(kindOf(e)),
   })
+  /** Ce qui tourne en ce moment, et la fonction concernée. */
+  const runningId: SimFunction | null = running ? "best" : active
   const alerts = base ? joinerAlerts(base.request, base.result, catalog?.joinersCounted) : []
 
   const nameOf = (c: Camp) => R.player(playerNumber(c, first), c)
   const pick: PlayerPick = { camp, first, onChange: pickPlayer }
-  const playerChoice = <PlayerChoice pick={pick} disabled={locked || manualBusy || busy} label={R.tested} text={R.player} />
   /** Le résultat vu par le joueur testé. */
   const resultRows = (r: SimResult, title: string): ReactNode => {
     const o = outcome(r, camp)
@@ -530,347 +563,382 @@ export function BattleSimModule() {
     </div>
   )
 
-  return (
-    <div className="space-y-4">
-      <Card className="gap-3 border-border/50 bg-card py-4">
-        <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-          <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.reportTitle}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 px-4">
-          <p className="text-sm leading-relaxed text-muted-foreground">{T.intro}</p>
-          <form
-            onSubmit={(e: FormEvent<HTMLFormElement>) => {
-              e.preventDefault()
-              void loadReport(mailInput)
-            }}
-            className="flex gap-2"
-          >
-            <label htmlFor="battle-mail" className="sr-only">
-              {T.mailLabel}
-            </label>
-            <Input
-              id="battle-mail"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder={T.mailHint}
-              value={mailInput}
-              disabled={!token}
-              onChange={(e) => setMailInput(e.target.value.replace(/\D/g, "").slice(0, 25))}
-              className="h-11 flex-1"
-            />
-            <Button type="submit" disabled={!token || busy || locked || mailInput === ""} className="h-11 shrink-0 px-5">
-              {busy ? T.simulating : T.simulate}
-            </Button>
-          </form>
-          {inputError && <p className="text-sm text-destructive">{inputError}</p>}
-          {token === null && <p className="text-sm text-muted-foreground">{T.needToken}</p>}
-          <CaptureButton
-            disabled={busy || locked || manualBusy}
-            onRead={(read) => {
-              setReportError(null)
-              setCaptured((c) => ({ n: (c?.n ?? 0) + 1, read }))
-              setShowManual(true)
-            }}
-            R={R}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              if (showManual) closeForm()
-              else setShowManual(true)
-            }}
-            aria-expanded={showManual}
-            className="h-auto min-h-10 w-full whitespace-normal"
-          >
-            {showManual ? L.manualClose : L.manualOpen}
-          </Button>
-          {showManual && (
-            <ManualFightForm
-              key={captured?.n ?? 0}
-              captured={captured?.read ?? null}
-              roster={roster}
-              canSimulate={!!token}
-              disabled={busy || locked || manualBusy}
-              busy={busy}
-              onSubmit={(q, entry) => void loadManual(q, entry)}
-              onUseId={(id) => {
-                setMailInput(id)
-                void loadReport(id)
-              }}
-              T={T}
-              L={L}
-              R={R}
-              HT={HT}
-            />
-          )}
-          {reportError && <p className="text-sm text-destructive">{reportError}</p>}
-        </CardContent>
-      </Card>
+  const player = (c: Camp) => ({ name: nameOf(c), heroes: base ? leaderHeroes(base.request, c).map(heroName) : [] })
+  const wasted = alerts.reduce((n, a) => n + a.lost, 0)
+  const bestMix = best && `${pct(best.config.mix.infantry)} / ${pct(best.config.mix.cavalry)} / ${pct(best.config.mix.archer)}`
+  /** Ce que montre une page qui a besoin de la liste des héros tant qu'elle n'est pas là. */
+  const waiting = <p className="px-1 text-sm text-muted-foreground">{!token ? T.needToken : (catalogError ?? SCREEN_TEXT[lang].common.loading)}</p>
+  /** Une page reste en place quand on la quitte : son résultat ou sa recherche en cours n'est pas perdu. */
+  const page = (id: SimFunction, content: ReactNode) => (
+    <div key={id} hidden={view !== id} className="space-y-4" data-page={id}>
+      {content}
+    </div>
+  )
 
-      {base && alerts.length > 0 && (
-        <Card className="gap-3 border-destructive/50 bg-card py-4" data-card="alerts">
+  return (
+    <div ref={rootRef} className="space-y-4" data-view={view}>
+      {base && view !== "menu" && <BackLink text={view === "source" ? M.keepFight : M.back} onClick={() => setView("menu")} />}
+
+      <div hidden={view !== "source"} data-page="source">
+        <Card className="gap-3 border-border/50 bg-card py-4">
           <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-destructive">{L.alertTitle}</CardTitle>
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.reportTitle}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 px-4">
-            {alerts.map((a, i) => (
-              <div key={i} data-alert={`${a.camp}-${a.hero}`} className="flex items-start gap-3">
-                <HeroAvatar name={a.hero} size={36} />
-                <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-semibold">
-                    {nameOf(a.camp)} · {L.alertLost(a.lost)}
-                  </p>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{alertText(a, L)}</p>
-                </div>
+            <p className="text-sm leading-relaxed text-muted-foreground">{T.intro}</p>
+            <Choice options={FIGHT_SOURCES.map((k) => ({ key: k, text: M.sources[k] }))} value={source} disabled={busy} onChange={pickSource} />
+            {token === null && <p className="text-sm text-muted-foreground">{T.needToken}</p>}
+            {source === "id" && (
+              <div className="space-y-2">
+                <form
+                  onSubmit={(e: FormEvent<HTMLFormElement>) => {
+                    e.preventDefault()
+                    void loadReport(mailInput)
+                  }}
+                  className="flex gap-2"
+                >
+                  <label htmlFor="battle-mail" className="sr-only">
+                    {T.mailLabel}
+                  </label>
+                  <Input
+                    id="battle-mail"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder={T.mailHint}
+                    value={mailInput}
+                    disabled={!token}
+                    onChange={(e) => setMailInput(e.target.value.replace(/\D/g, "").slice(0, 25))}
+                    className="h-11 flex-1"
+                  />
+                  <Button type="submit" disabled={!token || busy || locked || mailInput === ""} className="h-11 shrink-0 px-5">
+                    {busy ? T.simulating : T.simulate}
+                  </Button>
+                </form>
+                {inputError && <p className="text-sm text-destructive">{inputError}</p>}
+                <p className="text-xs leading-relaxed text-muted-foreground">{M.idHint}</p>
               </div>
-            ))}
-            <p className="text-xs leading-relaxed text-muted-foreground">{L.alertNote}</p>
+            )}
+            {/* Gardé en place : une lecture en cours continue si l'on regarde un autre onglet. */}
+            <div hidden={source !== "captures"}>
+              <CaptureButton
+                disabled={busy || locked || manualBusy}
+                onRead={(read) => {
+                  setReportError(null)
+                  setSource("captures")
+                  setCaptured((c) => ({ n: (c?.n ?? 0) + 1, read }))
+                }}
+                R={R}
+              />
+            </div>
+            {(source === "manual" || (source === "captures" && captured)) && (
+              <ManualFightForm
+                key={captured?.n ?? 0}
+                captured={captured?.read ?? null}
+                roster={roster}
+                canSimulate={!!token}
+                disabled={busy || locked || manualBusy}
+                busy={busy}
+                onSubmit={(q, entry) => void loadManual(q, entry)}
+                onUseId={(id) => {
+                  setMailInput(id)
+                  void loadReport(id)
+                }}
+                T={T}
+                L={L}
+                R={R}
+                HT={HT}
+              />
+            )}
+            {reportError && <p className="text-sm text-destructive">{reportError}</p>}
           </CardContent>
         </Card>
+      </div>
+
+      {runningId && view !== runningId && (
+        <RunningBar
+          name={M.items[runningId].name}
+          count={running && total > 0 ? T.optProgress(done, total) : null}
+          onSee={() => setView(runningId)}
+          onStop={stopSearch}
+          stop={T.optStop}
+          M={M}
+        />
       )}
 
       {base && (
-        <Card className="gap-3 border-border/50 bg-card py-4" data-card="best">
-          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.bestTitle}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 px-4">
-            {playerChoice}
-            {hasRoster && (
-              <Choice
-                label={R.heroSource}
-                options={[
-                  { key: "mine", text: R.heroMine },
-                  { key: "all", text: R.heroAll },
-                ]}
-                value={useMine ? "mine" : "all"}
-                disabled={locked || manualBusy}
-                onChange={(k) => {
-                  setMineFor((x) => ({ ...x, [camp]: k === "mine" }))
-                  setBests((x) => ({ ...x, [camp]: undefined }))
-                }}
-              />
-            )}
-            <p className="text-sm leading-relaxed text-muted-foreground">{T.bestIntro(estimate || 60)}</p>
-            {catalogError && <p className="text-sm text-destructive">{catalogError}</p>}
+        <>
+          {view === "menu" && (
+            <FightSummary
+              title={base.entry ? L.manualLoaded : M.loaded(base.mailId)}
+              players={[player(first), player(otherCamp(first))]}
+              result={`${R.wins(playerNumber(camp, first))} : ${fmt(outcome(base.result, camp).win, locale, 1)} %`}
+              onChange={() => setView("source")}
+              M={M}
+            />
+          )}
+          {/* Le joueur testé vaut pour toutes les fonctions. Le fichier Frakinator contient toujours les deux. */}
+          {view !== "source" && view !== "frak" && <PlayerChoice pick={pick} disabled={locked || manualBusy || busy} label={R.tested} text={R.player} />}
+          {view === "menu" && (
+            <SimMenu
+              running={runningId}
+              notes={{
+                ...(wasted > 0 ? { fight: { text: M.wasted(wasted), bad: true } } : {}),
+                ...(bestMix ? { best: { text: bestMix } } : {}),
+              }}
+              onOpen={setView}
+              M={M}
+            />
+          )}
 
-            {running && (
-              <div className="space-y-2">
-                <p className="text-sm">
-                  {T.bestPhase[phase]} · {T.optProgress(done, total)}
-                </p>
-                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-300"
-                    style={{ width: `${total > 0 ? Math.min(100, (done / total) * 100) : 0}%` }}
+          {page(
+            "fight",
+            <>
+              {alerts.length > 0 && <AlertsCard alerts={alerts} nameOf={nameOf} L={L} />}
+              <FightCard title={M.items.fight.name} request={base.request} first={first} troopsTitle={(c) => R.troopsOf(nameOf(c))} labels={T.troop} locale={locale}>
+                {actual && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.realFight}</p>
+                    {actual.winner && <Row label="" value={actual.winner === "draw" ? T.side.draw : nameOf(actual.winner)} strong />}
+                    {actualDealt !== null && <Row label={T.lossesDealt.replace(/ \(.*\)$/, "")} value={fmt(actualDealt, locale)} />}
+                    {actualTaken !== null && <Row label={T.lossesTaken.replace(/ \(.*\)$/, "")} value={fmt(actualTaken, locale)} />}
+                  </div>
+                )}
+                {base.mailId.startsWith("manual:") && <p className="text-sm font-semibold">{L.manualLoaded}</p>}
+                {resultRows(base.result, T.simFight(base.result.runs ?? QUICK_RUNS))}
+              </FightCard>
+            </>
+          )}
+
+          {page(
+            "best",
+            <Card className="gap-3 border-border/50 bg-card py-4" data-card="best">
+              <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.bestTitle}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4 px-4">
+                {hasRoster && (
+                  <Choice
+                    label={R.heroSource}
+                    options={[
+                      { key: "mine", text: R.heroMine },
+                      { key: "all", text: R.heroAll },
+                    ]}
+                    value={useMine ? "mine" : "all"}
+                    disabled={locked || manualBusy}
+                    onChange={(k) => {
+                      setMineFor((x) => ({ ...x, [camp]: k === "mine" }))
+                      setBests((x) => ({ ...x, [camp]: undefined }))
+                    }}
                   />
-                </div>
-                <Button type="button" variant="outline" onClick={stopSearch} className="h-11 w-full">
-                  {T.optStop}
-                </Button>
-              </div>
-            )}
+                )}
+                <p className="text-sm leading-relaxed text-muted-foreground">{T.bestIntro(estimate || 60)}</p>
+                {catalogError && <p className="text-sm text-destructive">{catalogError}</p>}
 
-            {bestMessage && (
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">{bestMessage}</p>
-                <Button type="button" onClick={() => void runBest(true)} disabled={!token || locked} className="h-11 w-full">
-                  {T.restart}
-                </Button>
-              </div>
-            )}
-
-            {!best && !running && !bestMessage && catalog && token && (
-              <Button type="button" onClick={() => void runBest(false)} disabled={!levelsOk || locked || manualBusy} className="h-auto min-h-11 w-full whitespace-normal" data-best="start">
-                {R.startFor(playerNumber(camp, first))}
-              </Button>
-            )}
-
-            {best && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  {sectionTitle(T.bestRatio)}
-                  <p className="text-3xl font-black tabular-nums">
-                    {pct(best.config.mix.infantry)} / {pct(best.config.mix.cavalry)} / {pct(best.config.mix.archer)}
-                  </p>
-                  {TROOP_TYPES.filter((k) => totals[k] > 0).map((k) => (
-                    <div key={k} className="flex items-center gap-2 text-sm">
-                      <TroopIcon type={k} tier={topTier(k)} size={28} />
-                      <span className="flex-1 text-muted-foreground">{T.troop[k]}</span>
-                      <span className="font-semibold tabular-nums">{fmt(mixCounts(base.request, best.config.mix, camp)[k], locale)}</span>
+                {running && (
+                  <div className="space-y-2">
+                    <p className="text-sm">
+                      {T.bestPhase[phase]} · {T.optProgress(done, total)}
+                    </p>
+                    <div className="h-2 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary transition-[width] duration-300"
+                        style={{ width: `${total > 0 ? Math.min(100, (done / total) * 100) : 0}%` }}
+                      />
                     </div>
-                  ))}
-                  <Button type="button" variant="outline" onClick={() => setMixInputs(best.config.mix)} className="h-10 w-full">
-                    {T.optApply}
-                  </Button>
-                </div>
-
-                <div className="space-y-2 border-t border-border/50 pt-3">
-                  {sectionTitle(T.rallyHeroes)}
-                  {smallLabel(T.rallyBest)}
-                  <HeroStrip names={best.config.heroes} skills="all" />
-                  {smallLabel(T.rallyNow)}
-                  <HeroStrip names={best.config.realHeroes} size={32} />
-                </div>
-
-                {best.config.rally && (
-                  <div className="space-y-2 border-t border-border/50 pt-3">
-                    {sectionTitle(T.rallyJoiners(best.config.counted))}
-                    {smallLabel(T.rallyBest)}
-                    <HeroStrip names={best.config.joiners.map((j) => j.hero)} skills="joiner" />
-                    {best.config.joiners.length < best.config.counted && !best.config.same && (
-                      <p className="text-xs text-muted-foreground">{T.rallyFree(best.config.counted - best.config.joiners.length)}</p>
-                    )}
-                    {smallLabel(T.rallyNow)}
-                    <HeroStrip names={best.config.realJoiners.map((j) => j.hero)} size={32} />
+                    <Button type="button" variant="outline" onClick={stopSearch} className="h-11 w-full">
+                      {T.optStop}
+                    </Button>
                   </div>
                 )}
 
-                <div className="space-y-2 border-t border-border/50 pt-3">
-                  {resultRows(best.config.best, T.optConfirmed)}
-                  <p className="text-sm leading-relaxed">
-                    {best.config.same ? T.bestSame : T.bestVsReal(...gainText(best.config.best, best.config.real, camp, locale))}
-                  </p>
-                  {best.cached && (
-                    <p className="text-xs text-muted-foreground">
-                      {T.bestCached(new Date(best.at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }))}
-                    </p>
-                  )}
-                  <p className="text-xs leading-relaxed text-muted-foreground">{best.config.ownStats ? T.bestCaveat[camp] : T.bestCaveatNoStats}</p>
+                {bestMessage && (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">{bestMessage}</p>
+                    <Button type="button" onClick={() => void runBest(true)} disabled={!token || locked} className="h-11 w-full">
+                      {T.restart}
+                    </Button>
+                  </div>
+                )}
+
+                {!best && !running && !bestMessage && catalog && token && (
+                  <Button type="button" onClick={() => void runBest(false)} disabled={!levelsOk || locked || manualBusy} className="h-auto min-h-11 w-full whitespace-normal" data-best="start">
+                    {R.startFor(playerNumber(camp, first))}
+                  </Button>
+                )}
+
+                {best && (
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      {sectionTitle(T.bestRatio)}
+                      <p className="text-3xl font-black tabular-nums">
+                        {pct(best.config.mix.infantry)} / {pct(best.config.mix.cavalry)} / {pct(best.config.mix.archer)}
+                      </p>
+                      {TROOP_TYPES.filter((k) => totals[k] > 0).map((k) => (
+                        <div key={k} className="flex items-center gap-2 text-sm">
+                          <TroopIcon type={k} tier={topTier(k)} size={28} />
+                          <span className="flex-1 text-muted-foreground">{T.troop[k]}</span>
+                          <span className="font-semibold tabular-nums">{fmt(mixCounts(base.request, best.config.mix, camp)[k], locale)}</span>
+                        </div>
+                      ))}
+                      <Button type="button" variant="outline" onClick={() => tryMix(best.config.mix)} className="h-10 w-full">
+                        {T.optApply}
+                      </Button>
+                    </div>
+
+                    <div className="space-y-2 border-t border-border/50 pt-3">
+                      {sectionTitle(T.rallyHeroes)}
+                      {smallLabel(T.rallyBest)}
+                      <HeroStrip names={best.config.heroes} skills="all" />
+                      {smallLabel(T.rallyNow)}
+                      <HeroStrip names={best.config.realHeroes} size={32} />
+                    </div>
+
+                    {best.config.rally && (
+                      <div className="space-y-2 border-t border-border/50 pt-3">
+                        {sectionTitle(T.rallyJoiners(best.config.counted))}
+                        {smallLabel(T.rallyBest)}
+                        <HeroStrip names={best.config.joiners.map((j) => j.hero)} skills="joiner" />
+                        {best.config.joiners.length < best.config.counted && !best.config.same && (
+                          <p className="text-xs text-muted-foreground">{T.rallyFree(best.config.counted - best.config.joiners.length)}</p>
+                        )}
+                        {smallLabel(T.rallyNow)}
+                        <HeroStrip names={best.config.realJoiners.map((j) => j.hero)} size={32} />
+                      </div>
+                    )}
+
+                    <div className="space-y-2 border-t border-border/50 pt-3">
+                      {resultRows(best.config.best, T.optConfirmed)}
+                      <p className="text-sm leading-relaxed">
+                        {best.config.same ? T.bestSame : T.bestVsReal(...gainText(best.config.best, best.config.real, camp, locale))}
+                      </p>
+                      {best.cached && (
+                        <p className="text-xs text-muted-foreground">
+                          {T.bestCached(new Date(best.at).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }))}
+                        </p>
+                      )}
+                      <p className="text-xs leading-relaxed text-muted-foreground">{best.config.ownStats ? T.bestCaveat[camp] : T.bestCaveatNoStats}</p>
+                    </div>
+                  </div>
+                )}
+
+                {catalog && !running && (
+                  <Button type="button" variant="ghost" onClick={() => setShowOptions((v) => !v)} aria-expanded={showOptions} className="h-10 w-full">
+                    {showOptions ? T.optionsHide : T.optionsShow}
+                  </Button>
+                )}
+                {showOptions && !running && optionsPanel}
+              </CardContent>
+            </Card>
+          )}
+
+          {page(
+            "duel",
+            catalog && token ? (
+              <HeroDuel
+                key={`${base.mailId}-${camp}`}
+                mailId={base.mailId}
+                request={base.request}
+                pick={pick}
+                catalog={catalog}
+                roster={roster}
+                joinerPool={availableHeroes(catalog, gen, excluded)}
+                joinerLevel={joinerLv ?? 5}
+                T={T}
+                R={R}
+                locale={locale}
+                {...runnerFor("duel", token)}
+              />
+            ) : (
+              waiting
+            )
+          )}
+
+          {page(
+            "stats",
+            token ? (
+              <StatPrioritiesCard key={`stats-${base.mailId}-${camp}`} mailId={base.mailId} request={base.request} camp={camp} runner={runnerFor("stats", token)} T={T} L={L} R={R} locale={locale} />
+            ) : (
+              waiting
+            )
+          )}
+
+          {page(
+            "allround",
+            catalog && token ? (
+              <AllRoundCard
+                key={`all-${base.mailId}-${camp}`}
+                mailId={base.mailId}
+                request={base.request}
+                camp={camp}
+                catalog={catalog}
+                options={opts && { ...opts, generation: gen }}
+                optionsKey={bestKey(base.mailId)}
+                runner={runnerFor("allround", token)}
+                T={T}
+                L={L}
+                locale={locale}
+              />
+            ) : (
+              waiting
+            )
+          )}
+
+          {page(
+            "mix",
+            <Card className="gap-3 border-border/50 bg-card py-4" data-card="mix">
+              <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.manualTitle}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 px-4">
+                <p className="text-sm leading-relaxed text-muted-foreground">{T.manualHint}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {TROOP_TYPES.map((k) => (
+                    <label key={k} className="space-y-1">
+                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <TroopIcon type={k} tier={topTier(k)} size={22} className={totals[k] <= 0 ? "opacity-40 grayscale" : ""} />
+                        {T.troop[k]} %
+                      </span>
+                      <Input
+                        inputMode="numeric"
+                        value={percents[k]}
+                        disabled={totals[k] <= 0}
+                        onChange={(e) => setPercents((p) => ({ ...p, [k]: e.target.value.replace(/\D/g, "").slice(0, 3) }))}
+                        className="h-11"
+                      />
+                    </label>
+                  ))}
                 </div>
-              </div>
-            )}
+                <p className={typedSum === 100 ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{T.sum(typedSum)}</p>
+                <Button type="button" onClick={runManual} disabled={!token || !typedOk || manualBusy || locked} className="h-11 w-full">
+                  {manualBusy ? T.simulating : T.simulateMix}
+                </Button>
+                {manualError && <p className="text-sm text-destructive">{manualError}</p>}
+                {manual?.camp === camp &&
+                  resultRows(
+                    manual.result,
+                    `${pct(manual.mix.infantry)} / ${pct(manual.mix.cavalry)} / ${pct(manual.mix.archer)} · ${T.simFight(manual.result.runs ?? QUICK_RUNS)}`
+                  )}
+              </CardContent>
+            </Card>
+          )}
 
-            {catalog && !running && (
-              <Button type="button" variant="ghost" onClick={() => setShowOptions((v) => !v)} aria-expanded={showOptions} className="h-10 w-full">
-                {showOptions ? T.optionsHide : T.optionsShow}
-              </Button>
-            )}
-            {showOptions && !running && optionsPanel}
-          </CardContent>
-        </Card>
+          {page(
+            "frak",
+            <Card className="gap-3 border-border/50 bg-card py-4" data-card="frak">
+              <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{R.frakTitle}</CardTitle>
+              </CardHeader>
+              <CardContent className="px-4">
+                {frakSides ? <FrakExport sides={frakSides} roles={[L.camp[first], L.camp[otherCamp(first)]]} R={R} /> : <p className="text-sm text-muted-foreground">{R.frakUnavailable}</p>}
+              </CardContent>
+            </Card>
+          )}
+
+          {view !== "source" && <p className="px-1 text-xs leading-relaxed text-muted-foreground">{T.caveat}</p>}
+        </>
       )}
-
-      {base && catalog && token && (
-        <HeroDuel
-          key={`${base.mailId}-${camp}`}
-          mailId={base.mailId}
-          request={base.request}
-          pick={pick}
-          catalog={catalog}
-          roster={roster}
-          joinerPool={availableHeroes(catalog, gen, excluded)}
-          joinerLevel={joinerLv ?? 5}
-          T={T}
-          R={R}
-          locale={locale}
-          {...runnerFor("duel", token)}
-        />
-      )}
-
-      {base && token && (
-        <StatPrioritiesCard key={`stats-${base.mailId}-${camp}`} mailId={base.mailId} request={base.request} pick={pick} runner={runnerFor("stats", token)} T={T} L={L} R={R} locale={locale} />
-      )}
-
-      {base && catalog && token && (
-        <AllRoundCard
-          key={`all-${base.mailId}-${camp}`}
-          mailId={base.mailId}
-          request={base.request}
-          pick={pick}
-          catalog={catalog}
-          options={opts && { ...opts, generation: gen }}
-          optionsKey={bestKey(base.mailId)}
-          runner={runnerFor("allround", token)}
-          T={T}
-          L={L}
-          R={R}
-          locale={locale}
-        />
-      )}
-
-      {base && (
-        <Card className="gap-3 border-border/50 bg-card py-4" data-card="fight">
-          <CardContent className="space-y-4 px-4">
-            {playerChoice}
-            {actual && (
-              <div className="space-y-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-primary">{T.realFight}</p>
-                {actual.winner && <Row label="" value={actual.winner === "draw" ? T.side.draw : nameOf(actual.winner)} strong />}
-                {actualDealt !== null && <Row label={T.lossesDealt.replace(/ \(.*\)$/, "")} value={fmt(actualDealt, locale)} />}
-                {actualTaken !== null && <Row label={T.lossesTaken.replace(/ \(.*\)$/, "")} value={fmt(actualTaken, locale)} />}
-              </div>
-            )}
-            {base.mailId.startsWith("manual:") && <p className="text-sm font-semibold">{L.manualLoaded}</p>}
-            {resultRows(base.result, T.simFight(base.result.runs ?? QUICK_RUNS))}
-            {[first, otherCamp(first)].map((c) => (
-              <div key={c} className="space-y-2 border-t border-border/50 pt-3">
-                <ArmyBlock request={base.request} side={c} title={R.troopsOf(nameOf(c))} labels={T.troop} locale={locale} />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      {base && (
-        <Card className="gap-3 border-border/50 bg-card py-4" data-card="mix">
-          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{T.manualTitle}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 px-4">
-            {playerChoice}
-            <p className="text-sm leading-relaxed text-muted-foreground">{T.manualHint}</p>
-            <div className="grid grid-cols-3 gap-2">
-              {TROOP_TYPES.map((k) => (
-                <label key={k} className="space-y-1">
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <TroopIcon type={k} tier={topTier(k)} size={22} className={totals[k] <= 0 ? "opacity-40 grayscale" : ""} />
-                    {T.troop[k]} %
-                  </span>
-                  <Input
-                    inputMode="numeric"
-                    value={percents[k]}
-                    disabled={totals[k] <= 0}
-                    onChange={(e) => setPercents((p) => ({ ...p, [k]: e.target.value.replace(/\D/g, "").slice(0, 3) }))}
-                    className="h-11"
-                  />
-                </label>
-              ))}
-            </div>
-            <p className={typedSum === 100 ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{T.sum(typedSum)}</p>
-            <Button type="button" onClick={runManual} disabled={!token || !typedOk || manualBusy || locked} className="h-11 w-full">
-              {manualBusy ? T.simulating : T.simulateMix}
-            </Button>
-            {manualError && <p className="text-sm text-destructive">{manualError}</p>}
-            {manual?.camp === camp &&
-              resultRows(
-                manual.result,
-                `${pct(manual.mix.infantry)} / ${pct(manual.mix.cavalry)} / ${pct(manual.mix.archer)} · ${T.simFight(manual.result.runs ?? QUICK_RUNS)}`
-              )}
-          </CardContent>
-        </Card>
-      )}
-
-      {base && (
-        <Card className="gap-3 border-border/50 bg-card py-4" data-card="frak">
-          <CardHeader className="border-b border-border/50 px-4 [.border-b]:pb-3">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">{R.frakTitle}</CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            {frakSides ? <FrakExport sides={frakSides} roles={[L.camp[first], L.camp[otherCamp(first)]]} R={R} /> : <p className="text-sm text-muted-foreground">{R.frakUnavailable}</p>}
-          </CardContent>
-        </Card>
-      )}
-
-      {base && <p className="px-1 text-xs leading-relaxed text-muted-foreground">{T.caveat}</p>}
     </div>
   )
-}
-
-function alertText(a: ReturnType<typeof joinerAlerts>[number], L: BattleLabText): string {
-  if (a.kind === "useless") return L.alertUseless(a.hero, a.skill)
-  return a.leader ? L.alertLeader(a.hero, a.skill) : L.alertDuplicate(a.hero, a.skill)
 }
 
 /** L'écart en pertes infligées ; s'il est nul (l'ennemi est déjà anéanti), l'écart en pertes subies. */
@@ -885,63 +953,4 @@ function gainText(best: SimResult, real: SimResult, camp: Camp, locale: string):
   if (g === null) return ["—", useTaken]
   // Un écart arrondi à zéro s'écrit « 0 % », sans signe.
   return [Math.abs(g) < 0.05 ? "0 %" : `${g > 0 ? "+" : ""}${fmt(g, locale, 1)} %`, useTaken]
-}
-
-/** Les troupes d'un camp : une icône par type (au plus haut tier), puis le détail tier / TG. */
-function ArmyBlock({
-  request,
-  side,
-  title,
-  labels,
-  locale,
-}: {
-  request: Record<string, unknown>
-  side: "attacker" | "defender"
-  title: string
-  labels: Record<TroopType, string>
-  locale: string
-}) {
-  const totals = sideTotals(request, side)
-  const sum = totalOf(totals)
-  const types = TROOP_TYPES.filter((k) => totals[k] > 0)
-  if (types.length === 0) return null
-  return (
-    <div className="space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wider text-primary">{title}</p>
-      {types.map((k) => {
-        const rows = troopRows(request, side, k)
-        return (
-          <div key={k} className="rounded-lg border border-border/50 p-2" data-army={`${side}-${k}`}>
-            <div className="flex items-center gap-2">
-              <TroopIcon type={k} tier={rows[0]?.tier ?? 10} size={36} />
-              <span className="flex-1 text-sm font-semibold">{labels[k]}</span>
-              <span className="text-sm font-semibold tabular-nums">
-                {fmt(totals[k], locale)} · {sum > 0 ? pct(totals[k] / sum) : 0} %
-              </span>
-            </div>
-            <div className="mt-1 space-y-0.5 pl-11">
-              {rows.map((r, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <TroopIcon type={k} tier={r.tier} size={20} />
-                  <span className="flex-1">
-                    T{r.tier} · TG{r.tg}
-                  </span>
-                  <span className="tabular-nums">{fmt(r.count, locale)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={strong ? "text-base font-black" : "font-semibold tabular-nums"}>{value}</span>
-    </div>
-  )
 }

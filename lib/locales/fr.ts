@@ -36,6 +36,9 @@ export const fr: AppText = {
   },
   settings: {
     language: "Langue",
+    theme: "Thème",
+    themes: { light: "Clair", dark: "Sombre", system: "Système" },
+    themeHint: "L'application suit le thème clair ou sombre du téléphone.",
     accent: "Couleur d'accent",
     custom: "Couleur personnalisée",
     reset: "Rétablir la couleur par défaut",

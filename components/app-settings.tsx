@@ -6,6 +6,8 @@ import { APP_TEXT, LOCALE_TAG, type AppText } from "@/lib/locales"
 import { UI, type UiText } from "@/lib/i18n"
 import { KEYS } from "@/lib/storage-keys"
 import { MODULE_IDS } from "@/lib/module-order"
+import { ACCENT, DEFAULT_THEME, HIGHLIGHT, isThemeMode, resolveTheme, type Theme, type ThemeMode } from "@/lib/theme"
+import { applyThemeAround, systemDarkNow, watchSystemTheme } from "@/lib/app-theme"
 
 const STORAGE_KEY = KEYS.settings
 
@@ -23,8 +25,8 @@ export const ACCENT_PRESETS = [
   { id: "pink", hue: 343 },
 ] as const
 
-/** CSS colour of the accent for a given hue (same lightness and chroma as the theme). */
-export const accentColor = (hue: number) => `oklch(0.68 0.2 ${hue})`
+/** CSS colour of the accent for a given hue, at the lightness that suits the theme. */
+export const accentColor = (hue: number, theme: Theme = "dark") => `oklch(${ACCENT[theme].l} ${ACCENT[theme].c} ${hue})`
 
 /**
  * Same accent as "#rrggbb", for the native floating panels (Android views do
@@ -59,6 +61,8 @@ export function accentHex(hue: number, l = 0.68, c = 0.2): string {
 interface Settings {
   lang: Lang
   hue: number
+  /** Light, dark, or the one of the phone. */
+  theme: ThemeMode
   /** The kingdom number (1 to 99999), or null when it is not set. */
   kingdom: number | null
   /** The module whose tile gets the animated glow, or null for none. */
@@ -72,34 +76,43 @@ interface SettingsContextValue extends Settings {
   rallyText: UiText
   /** Locale tag for number and date formatting. */
   locale: string
+  /** The theme on screen: "system" already resolved. */
+  shownTheme: Theme
   /** False until the saved settings have been read (avoids a flash of defaults). */
   ready: boolean
   setLang: (lang: Lang) => void
   setHue: (hue: number) => void
+  setTheme: (theme: ThemeMode) => void
   setKingdom: (kingdom: number | null) => void
   setFavorite: (id: string | null) => void
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null)
 
-function applyAccent(hue: number) {
+function applyTheme(hue: number, theme: Theme) {
+  const classes = document.documentElement.classList
+  classes.toggle("dark", theme === "dark")
+  classes.toggle("light", theme === "light")
   const root = document.documentElement.style
-  const primary = accentColor(hue)
+  const primary = accentColor(hue, theme)
   for (const name of ["--primary", "--ring", "--chart-1", "--sidebar-primary", "--sidebar-ring"]) {
     root.setProperty(name, primary)
   }
   // The secondary highlight keeps its original offset from the accent hue.
-  const highlight = `oklch(0.85 0.15 ${(hue + 50) % 360})`
+  const highlight = `oklch(${HIGHLIGHT[theme].l} ${HIGHLIGHT[theme].c} ${(hue + 50) % 360})`
   root.setProperty("--accent", highlight)
   root.setProperty("--chart-2", highlight)
 }
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   // English is the default language until the user picks another one.
-  const [settings, setSettings] = useState<Settings>({ lang: "en", hue: DEFAULT_HUE, kingdom: null, favorite: null })
+  const [settings, setSettings] = useState<Settings>({ lang: "en", hue: DEFAULT_HUE, theme: DEFAULT_THEME, kingdom: null, favorite: null })
   const [ready, setReady] = useState(false)
+  const [systemDark, setSystemDark] = useState(true)
+  const shownTheme = resolveTheme(settings.theme, systemDark)
 
   useEffect(() => {
+    setSystemDark(systemDarkNow())
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
@@ -110,6 +123,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             typeof d.hue === "number" && isFinite(d.hue)
               ? Math.min(360, Math.max(0, d.hue))
               : DEFAULT_HUE,
+          theme: isThemeMode(d.theme) ? d.theme : DEFAULT_THEME,
           kingdom:
             Number.isInteger(d.kingdom) && d.kingdom >= 1 && d.kingdom <= 99999 ? (d.kingdom as number) : null,
           favorite:
@@ -124,10 +138,20 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     setReady(true)
   }, [])
 
+  // The phone's own theme only matters while the app follows it.
+  useEffect(() => (settings.theme === "system" ? watchSystemTheme(setSystemDark) : undefined), [settings.theme])
+
+  useEffect(() => {
+    if (ready) applyTheme(settings.hue, shownTheme)
+  }, [settings.hue, shownTheme, ready])
+
+  useEffect(() => {
+    if (ready) applyThemeAround(shownTheme)
+  }, [shownTheme, ready])
+
   useEffect(() => {
     if (!ready) return
     document.documentElement.lang = settings.lang
-    applyAccent(settings.hue)
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
     } catch {
@@ -137,6 +161,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const setLang = useCallback((lang: Lang) => setSettings((s) => ({ ...s, lang })), [])
   const setHue = useCallback((hue: number) => setSettings((s) => ({ ...s, hue })), [])
+  const setTheme = useCallback((theme: ThemeMode) => setSettings((s) => ({ ...s, theme })), [])
   const setKingdom = useCallback((kingdom: number | null) => setSettings((s) => ({ ...s, kingdom })), [])
   const setFavorite = useCallback((favorite: string | null) => setSettings((s) => ({ ...s, favorite })), [])
 
@@ -146,13 +171,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       t: APP_TEXT[settings.lang],
       rallyText: UI[settings.lang],
       locale: LOCALE_TAG[settings.lang],
+      shownTheme,
       ready,
       setLang,
       setHue,
+      setTheme,
       setKingdom,
       setFavorite,
     }),
-    [settings, ready, setLang, setHue, setKingdom, setFavorite]
+    [settings, shownTheme, ready, setLang, setHue, setTheme, setKingdom, setFavorite]
   )
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>

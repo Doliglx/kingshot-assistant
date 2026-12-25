@@ -3,7 +3,7 @@
 // Réglages : royaume, jeton jeablist, mes héros, module animé, notifications, langue, couleur, sauvegarde.
 
 import { useEffect, useState } from "react"
-import { Bell, Check, Crown, Download, Eye, EyeOff, Globe, HardDriveDownload, KeyRound, Palette, RotateCcw, Upload, Users } from "lucide-react"
+import { Bell, Check, Crown, Download, Eye, EyeOff, Globe, HardDriveDownload, KeyRound, Moon, Palette, RotateCcw, Smartphone, Sun, SunMoon, Upload, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { LANGS, LANG_NAMES, isLang } from "@/lib/messages"
 import { ACCENT_PRESETS, DEFAULT_HUE, accentColor, useSettings } from "@/components/app-settings"
@@ -16,6 +16,7 @@ import { ApiError, apiGet, readQuota, type Quota } from "@/lib/jeablist/api"
 import { useToken } from "@/lib/jeablist/hooks"
 import { saveToken } from "@/lib/jeablist/token"
 import { MODULE_IDS } from "@/lib/module-order"
+import { THEME_MODES } from "@/lib/theme"
 import { canNotify, ensureNotificationPermission, notificationsGranted } from "@/lib/reminder-native"
 
 type Msg = { ok: boolean; text: string } | null
@@ -33,10 +34,11 @@ const fieldCls =
   "h-11 min-w-0 w-full rounded-lg border border-border/50 bg-input px-3 text-base text-foreground placeholder:text-muted-foreground/70"
 const buttonCls =
   "flex h-11 items-center justify-center gap-2 rounded-lg border border-border/50 px-3 text-sm transition hover:border-primary/40 active:scale-95 disabled:opacity-40"
+const THEME_ICONS = { light: Sun, dark: Moon, system: Smartphone }
 const labelCls = "text-xs font-semibold uppercase tracking-wider text-muted-foreground"
 
 export function SettingsScreen() {
-  const { t, lang, hue, kingdom, favorite, setLang, setHue, setKingdom, setFavorite } = useSettings()
+  const { t, lang, hue, theme, shownTheme, kingdom, favorite, setLang, setHue, setTheme, setKingdom, setFavorite } = useSettings()
   const X = SCREEN_TEXT[lang]
   const S = X.settings
   const C = X.common
@@ -229,6 +231,30 @@ export function SettingsScreen() {
         </select>
       </Panel>
 
+      <Panel title={t.settings.theme} icon={SunMoon} note={theme === "system" ? t.settings.themeHint : null}>
+        <div role="group" aria-label={t.settings.theme} className="grid grid-cols-3 gap-2">
+          {THEME_MODES.map((m) => {
+            const Icon = THEME_ICONS[m]
+            return (
+              <button
+                key={m}
+                type="button"
+                data-theme-mode={m}
+                aria-pressed={theme === m}
+                onClick={() => setTheme(m)}
+                className={cn(
+                  "flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-lg border px-1 py-2 text-sm transition active:scale-95",
+                  theme === m ? "border-primary/60 bg-primary/10 font-semibold" : "border-border/50 text-muted-foreground"
+                )}
+              >
+                <Icon className={cn("h-5 w-5", theme === m && "text-primary")} aria-hidden />
+                {t.settings.themes[m]}
+              </button>
+            )
+          })}
+        </div>
+      </Panel>
+
       <Panel title={t.settings.accent} icon={Palette}>
         <div className="flex flex-wrap gap-3">
           {ACCENT_PRESETS.map((p) => (
@@ -238,7 +264,7 @@ export function SettingsScreen() {
               onClick={() => setHue(p.hue)}
               aria-label={p.id}
               aria-pressed={hue === p.hue}
-              style={{ backgroundColor: accentColor(p.hue) }}
+              style={{ backgroundColor: accentColor(p.hue, shownTheme) }}
               className={cn(
                 "flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90",
                 hue === p.hue ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : "opacity-80"
