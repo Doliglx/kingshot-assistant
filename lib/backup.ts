@@ -17,7 +17,7 @@ import { sanitizeLibrary, type ArtLibrary } from "./text-art"
 import { LIMITS, sanitizeAppearance, sanitizeConfig, type Appearance, type ClickConfig } from "./auto-clicker"
 import { sanitizeOrder } from "./module-order"
 import { sanitizeRoster, type Roster } from "./hero-roster"
-import { isThemeMode, type ThemeMode } from "./theme"
+import { isThemeMode, sanitizeStyles, type StyleChoice, type ThemeMode } from "./theme"
 
 export const BACKUP_APP = "kingshot-assistant"
 export const BACKUP_FORMAT = 1
@@ -40,8 +40,8 @@ export interface RallyState {
 }
 
 export interface BackupData {
-  /** `theme` is missing in the backups made before it existed. */
-  settings?: { lang: Lang; hue: number; theme?: ThemeMode }
+  /** The theme and the backgrounds are missing in the backups made before they existed. */
+  settings?: { lang: Lang; hue: number; theme?: ThemeMode } & Partial<StyleChoice>
   order?: string[]
   textArt?: ArtLibrary
   textArtWidth?: number
@@ -94,7 +94,14 @@ export function sanitizeBackupData(raw: unknown): BackupData {
   if (!o) return out
 
   const s = obj(o.settings)
-  if (s) out.settings = { lang: isLang(s.lang) ? s.lang : "en", hue: num(s.hue, 0, 360, 35), ...(isThemeMode(s.theme) ? { theme: s.theme } : {}) }
+  if (s) {
+    out.settings = {
+      lang: isLang(s.lang) ? s.lang : "en",
+      hue: num(s.hue, 0, 360, 35),
+      ...(isThemeMode(s.theme) ? { theme: s.theme } : {}),
+      ...(s.darkStyle !== undefined || s.lightStyle !== undefined ? sanitizeStyles(s) : {}),
+    }
+  }
   if (Array.isArray(o.order)) out.order = sanitizeOrder(o.order)
   if (obj(o.textArt)) out.textArt = sanitizeLibrary(o.textArt)
   if (typeof o.textArtWidth === "number") out.textArtWidth = Math.round(num(o.textArtWidth, 8, 30, 16))

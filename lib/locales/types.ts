@@ -1,7 +1,7 @@
 // Shape of the app-wide translations. Every locale file must satisfy it,
 // so a missing or misspelled key is a compile error.
 
-import type { ThemeMode } from "@/lib/theme"
+import type { StyleId, ThemeMode } from "@/lib/theme"
 
 export interface ModuleLabel {
   name: string
@@ -47,6 +47,11 @@ export interface AppText {
     theme: string
     themes: Record<ThemeMode, string>
     themeHint: string
+    darkStyles: string
+    lightStyles: string
+    styles: Record<StyleId, string>
+    accentOwn: (style: string) => string
+    accentTint: string
     accent: string
     custom: string
     reset: string

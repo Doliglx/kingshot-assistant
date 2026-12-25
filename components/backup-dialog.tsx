@@ -60,7 +60,7 @@ export function BackupDialog({ mode, onClose }: { mode: Mode; onClose: () => voi
         role="dialog"
         aria-modal="true"
         aria-label={mode === "export" ? b.exportTitle : b.importTitle}
-        className="sheet-enter relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-b-0 border-border/60 bg-card p-6 pb-8 shadow-2xl"
+        className="sheet-enter relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-b-0 border-border/60 bg-popover p-6 pb-8 shadow-2xl"
       >
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-lg font-black uppercase tracking-tight">

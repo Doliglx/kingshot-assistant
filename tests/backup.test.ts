@@ -119,6 +119,12 @@ describe("backup: theme", () => {
     assert.deepEqual(sanitizeBackupData({ settings: { lang: "fr", hue: 20, theme: "neon" } }).settings, { lang: "fr", hue: 20 })
   })
 
+  it("keeps the backgrounds and their accents", async () => {
+    const settings = { lang: "fr" as const, hue: 20, theme: "system" as const, darkStyle: "nuit" as const, lightStyle: "brume" as const, hues: { nuit: 12 } }
+    assert.deepEqual((await openBackup(await createBackup({ settings }))).settings, settings)
+    assert.deepEqual(sanitizeBackupData({ settings: { ...settings, darkStyle: "x", hues: { evil: 3 } } }).settings, { ...settings, darkStyle: "noir", hues: {} })
+  })
+
   it("restores over the current settings without losing what the file does not hold", async () => {
     const store = new Map<string, string>([[KEYS.settings, JSON.stringify({ lang: "en", hue: 1, theme: "light", kingdom: 1167, favorite: "rss" })]])
     const g = globalThis as { localStorage?: unknown }

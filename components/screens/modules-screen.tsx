@@ -39,7 +39,7 @@ export function ModulesScreen({
   return (
     <>
       {/* Barre du haut, toujours visible pendant le défilement : logo à gauche, modifier à droite. */}
-      <nav className="sticky top-0 z-20 -mx-4 flex h-14 items-center justify-between bg-background/85 px-4 backdrop-blur-xl sm:-mx-6 sm:px-6">
+      <nav className="sticky top-0 z-20 -mx-4 flex h-14 items-center justify-between bg-bar/85 px-4 backdrop-blur-xl sm:-mx-6 sm:px-6">
         <div
           role="img"
           aria-label="KingShot Assistant"

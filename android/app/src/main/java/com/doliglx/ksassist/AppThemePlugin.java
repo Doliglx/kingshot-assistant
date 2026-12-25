@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.Window;
 import androidx.core.view.WindowCompat;
@@ -24,6 +25,7 @@ public class AppThemePlugin extends Plugin {
     private static final String PREFS = "app_theme";
     private static final String KEY_DARK = "dark";
     private static final String KEY_BACKGROUND = "background";
+    private static final String KEY_BOTTOM = "bottom";
 
     @Override
     public void load() {
@@ -52,13 +54,15 @@ public class AppThemePlugin extends Plugin {
     public void apply(PluginCall call) {
         String background = call.getString("background", "");
         int color;
+        int bottom;
         try {
             color = Color.parseColor(background);
+            bottom = Color.parseColor(call.getString("bottom", background));
         } catch (IllegalArgumentException | StringIndexOutOfBoundsException e) {
             call.reject("invalid background");
             return;
         }
-        prefs().edit().putBoolean(KEY_DARK, Boolean.TRUE.equals(call.getBoolean("dark", true))).putInt(KEY_BACKGROUND, color).apply();
+        prefs().edit().putBoolean(KEY_DARK, Boolean.TRUE.equals(call.getBoolean("dark", true))).putInt(KEY_BACKGROUND, color).putInt(KEY_BOTTOM, bottom).apply();
         applyAfterSystemBars();
         call.resolve();
     }
@@ -82,7 +86,9 @@ public class AppThemePlugin extends Plugin {
             WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, decor);
             bars.setAppearanceLightStatusBars(!dark);
             bars.setAppearanceLightNavigationBars(!dark);
-            decor.setBackgroundColor(background);
+            // Un dégradé de haut en bas quand les deux couleurs diffèrent : chaque barre prolonge le bord de la page.
+            int bottom = prefs().getInt(KEY_BOTTOM, background);
+            decor.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { background, bottom }));
             if (getBridge().getWebView() != null) getBridge().getWebView().setBackgroundColor(background);
         });
     }

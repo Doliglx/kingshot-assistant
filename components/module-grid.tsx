@@ -427,7 +427,7 @@ export function ModuleGrid({
           className={cn(
             variant === "list" ? listCls : baseCls,
             "tile-float pointer-events-none fixed left-0 top-0 z-40 !border-solid",
-            dragged.animated && dragged.badge === "new" ? "tile-new border-transparent" : "border-primary bg-card"
+            dragged.animated && dragged.badge === "new" ? "tile-new border-transparent" : "border-primary bg-popover"
           )}
           style={{ width: floatSize.w, height: floatSize.h, transition: settling ? "transform 200ms cubic-bezier(0.2, 0.9, 0.25, 1)" : "none" }}
         >

@@ -7,6 +7,11 @@
   /* Dark tactical gaming theme: the default */
   color-scheme: dark;
   --background: #000000;
+  /* Bars that stay on top while the page scrolls, and the middle of an animated tile */
+  --bar: var(--background);
+  --tile: var(--card);
+  /* What is painted behind a whole screen */
+  --page: var(--background);
   --foreground: oklch(0.95 0.01 80);
   --card: #000000;
   --card-foreground: oklch(0.95 0.01 80);
@@ -93,10 +98,231 @@
   --color-stone-400: oklch(0.553 0.013 58.071);
 }
 
+/* ------------------------------------------------------------------
+   Backgrounds picked in the settings (data-style on <html>, see lib/theme.ts). Each one starts
+   from the dark or the light theme above. The accent colours are set by components/app-settings.tsx.
+   ------------------------------------------------------------------ */
+
+/* Slate */
+[data-style="ardoise"] {
+  --background: #1f2733;
+  --foreground: #eef2f7;
+  --card: #2a3442;
+  --card-foreground: #eef2f7;
+  --popover: #2a3442;
+  --popover-foreground: #eef2f7;
+  --primary-foreground: #1a0b14;
+  --secondary: #364253;
+  --secondary-foreground: #eef2f7;
+  --muted: #364253;
+  --muted-foreground: #b9c3d0;
+  --accent-foreground: #1a0b14;
+  --destructive: oklch(0.79 0.13 22);
+  --border: #435167;
+  --input: #1f2733;
+  --field: #435167;
+  --sidebar: #2a3442;
+  --sidebar-foreground: #eef2f7;
+  --sidebar-primary-foreground: #1a0b14;
+  --sidebar-accent: #364253;
+  --sidebar-accent-foreground: #eef2f7;
+  --sidebar-border: #435167;
+}
+
+/* Royal night */
+[data-style="nuit"] {
+  --background: #101b38;
+  --foreground: #f3f5fb;
+  --card: #1a2850;
+  --card-foreground: #f3f5fb;
+  --popover: #1a2850;
+  --popover-foreground: #f3f5fb;
+  --primary-foreground: #231a05;
+  --secondary: #24356a;
+  --secondary-foreground: #f3f5fb;
+  --muted: #24356a;
+  --muted-foreground: #b4c0dd;
+  --accent-foreground: #231a05;
+  --destructive: oklch(0.79 0.13 22);
+  --border: #31447a;
+  --input: #101b38;
+  --field: #31447a;
+  --sidebar: #1a2850;
+  --sidebar-foreground: #f3f5fb;
+  --sidebar-primary-foreground: #231a05;
+  --sidebar-accent: #24356a;
+  --sidebar-accent-foreground: #f3f5fb;
+  --sidebar-border: #31447a;
+}
+
+/* Dusk: a gradient, and cards that let it through. What floats above the page stays opaque. */
+[data-style="crepuscule"] {
+  --background: #20143d;
+  --foreground: #f7f2ff;
+  --card: rgb(255 255 255 / 0.075);
+  --card-foreground: #f7f2ff;
+  --popover: #2c1c55;
+  --popover-foreground: #f7f2ff;
+  --primary-foreground: #2a0712;
+  --secondary: rgb(255 255 255 / 0.12);
+  --secondary-foreground: #f7f2ff;
+  --muted: rgb(255 255 255 / 0.12);
+  --muted-foreground: #d2c9ea;
+  --accent-foreground: #2a0712;
+  --destructive: oklch(0.79 0.13 22);
+  --border: rgb(214 190 255 / 0.2);
+  --input: rgb(10 6 30 / 0.35);
+  --field: rgb(214 190 255 / 0.2);
+  --sidebar: #2c1c55;
+  --sidebar-foreground: #f7f2ff;
+  --sidebar-primary-foreground: #2a0712;
+  --sidebar-accent: rgb(255 255 255 / 0.12);
+  --sidebar-accent-foreground: #f7f2ff;
+  --sidebar-border: rgb(214 190 255 / 0.2);
+  --bar: #371f5b;
+  --tile: #33225c;
+  --page: linear-gradient(180deg, #3b1f5e 0%, #271a50 38%, #14224a 100%);
+}
+
+/* Ember */
+[data-style="braise"] {
+  --background: #2d1a16;
+  --foreground: #fbf1e6;
+  --card: #3e261f;
+  --card-foreground: #fbf1e6;
+  --popover: #3e261f;
+  --popover-foreground: #fbf1e6;
+  --primary-foreground: #271103;
+  --secondary: #4e3228;
+  --secondary-foreground: #fbf1e6;
+  --muted: #4e3228;
+  --muted-foreground: #cfb8a4;
+  --accent-foreground: #271103;
+  --destructive: oklch(0.79 0.13 22);
+  --border: #664436;
+  --input: #2d1a16;
+  --field: #664436;
+  --sidebar: #3e261f;
+  --sidebar-foreground: #fbf1e6;
+  --sidebar-primary-foreground: #271103;
+  --sidebar-accent: #4e3228;
+  --sidebar-accent-foreground: #fbf1e6;
+  --sidebar-border: #664436;
+}
+
+/* Tinted: every surface takes the hue of the accent, set in --tint. */
+[data-style="teinte"] {
+  --background: oklch(0.225 0.042 var(--tint));
+  --foreground: oklch(0.96 0.01 var(--tint));
+  --card: oklch(0.285 0.05 var(--tint));
+  --card-foreground: oklch(0.96 0.01 var(--tint));
+  --popover: oklch(0.285 0.05 var(--tint));
+  --popover-foreground: oklch(0.96 0.01 var(--tint));
+  --primary-foreground: oklch(0.18 0.04 var(--tint));
+  --secondary: oklch(0.34 0.055 var(--tint));
+  --secondary-foreground: oklch(0.96 0.01 var(--tint));
+  --muted: oklch(0.34 0.055 var(--tint));
+  --muted-foreground: oklch(0.81 0.03 var(--tint));
+  --accent-foreground: oklch(0.18 0.04 var(--tint));
+  --destructive: oklch(0.79 0.13 22);
+  --border: oklch(0.41 0.065 var(--tint));
+  --input: oklch(0.225 0.042 var(--tint));
+  --field: oklch(0.41 0.065 var(--tint));
+  --sidebar: oklch(0.285 0.05 var(--tint));
+  --sidebar-foreground: oklch(0.96 0.01 var(--tint));
+  --sidebar-primary-foreground: oklch(0.18 0.04 var(--tint));
+  --sidebar-accent: oklch(0.34 0.055 var(--tint));
+  --sidebar-accent-foreground: oklch(0.96 0.01 var(--tint));
+  --sidebar-border: oklch(0.41 0.065 var(--tint));
+}
+
+/* Parchment */
+[data-style="parchemin"] {
+  --background: #e6d6b5;
+  --foreground: #2f2113;
+  --card: #f4e9d1;
+  --card-foreground: #2f2113;
+  --popover: #f4e9d1;
+  --popover-foreground: #2f2113;
+  --primary-foreground: #fff8ea;
+  --secondary: #dfcca5;
+  --secondary-foreground: #2f2113;
+  --muted: #dfcca5;
+  --muted-foreground: #5e4929;
+  --accent-foreground: #fff8ea;
+  --destructive: oklch(0.44 0.18 27);
+  --border: #c4ab7c;
+  --input: #fbf4e4;
+  --field: #c4ab7c;
+  --sidebar: #f4e9d1;
+  --sidebar-foreground: #2f2113;
+  --sidebar-primary-foreground: #fff8ea;
+  --sidebar-accent: #dfcca5;
+  --sidebar-accent-foreground: #2f2113;
+  --sidebar-border: #c4ab7c;
+}
+
+/* Mist */
+[data-style="brume"] {
+  --background: #c6d1de;
+  --foreground: #17212f;
+  --card: #dde5ee;
+  --card-foreground: #17212f;
+  --popover: #dde5ee;
+  --popover-foreground: #17212f;
+  --primary-foreground: #f6f9ff;
+  --secondary: #cdd8e4;
+  --secondary-foreground: #17212f;
+  --muted: #cdd8e4;
+  --muted-foreground: #3f4e64;
+  --accent-foreground: #f6f9ff;
+  --destructive: oklch(0.44 0.18 27);
+  --border: #9fb0c4;
+  --input: #eef3f8;
+  --field: #9fb0c4;
+  --sidebar: #dde5ee;
+  --sidebar-foreground: #17212f;
+  --sidebar-primary-foreground: #f6f9ff;
+  --sidebar-accent: #cdd8e4;
+  --sidebar-accent-foreground: #17212f;
+  --sidebar-border: #9fb0c4;
+}
+
+/* These backgrounds are not as dark as black: lighter shades for the small coloured texts. */
+.dark[data-style] {
+  --color-red-300: oklch(0.8 0.13 22);
+  --color-red-400: oklch(0.8 0.13 22);
+  --color-green-400: oklch(0.8 0.15 150);
+  --color-emerald-400: oklch(0.78 0.13 163);
+  --color-blue-400: oklch(0.8 0.1 255);
+  --color-sky-400: oklch(0.78 0.11 235);
+  --color-violet-400: oklch(0.79 0.11 293);
+  --color-rose-400: oklch(0.79 0.13 12);
+  --color-amber-400: oklch(0.82 0.14 80);
+  --color-stone-400: oklch(0.77 0.013 58);
+}
+
+/* And not as light as white: darker ones. */
+.light[data-style] {
+  --color-red-300: oklch(0.42 0.17 27);
+  --color-red-400: oklch(0.42 0.17 27);
+  --color-green-400: oklch(0.41 0.12 150);
+  --color-emerald-400: oklch(0.42 0.1 163);
+  --color-blue-400: oklch(0.42 0.2 264);
+  --color-sky-400: oklch(0.43 0.11 242);
+  --color-violet-400: oklch(0.43 0.24 293);
+  --color-rose-400: oklch(0.43 0.17 17);
+  --color-yellow-200: oklch(0.42 0.095 66);
+  --color-yellow-300: oklch(0.42 0.095 66);
+  --color-amber-400: oklch(0.43 0.11 55);
+  --color-stone-400: oklch(0.45 0.013 58);
+}
+
 @theme inline {
   --font-sans: 'Geist', 'Geist Fallback';
   --font-mono: 'Geist Mono', 'Geist Mono Fallback';
   --color-background: var(--background);
+  --color-bar: var(--bar);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -161,6 +387,31 @@
     -webkit-user-select: none;
     user-select: none;
   }
+}
+
+/* ------------------------------------------------------------------
+   Background of the screens
+   ------------------------------------------------------------------ */
+
+/* An open module scrolls inside its own box: the background stays still behind the content. */
+.module-bg {
+  background: var(--page);
+}
+
+.page-bg {
+  background: var(--background);
+}
+
+/* The tabs scroll with the page. A gradient goes in a fixed layer behind, painted once. */
+[data-style='crepuscule'] .page-bg {
+  background: transparent;
+}
+[data-style='crepuscule'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--page);
 }
 
 /* ------------------------------------------------------------------
@@ -420,7 +671,8 @@
 
 /* Tiles of the modules still in test: the neon border breathes. */
 .tile-breathe {
-  border-color: color-mix(in oklch, var(--primary) 85%, white);
+  /* The accent, a little lighter (set by components/app-settings.tsx) */
+  border-color: var(--edge, var(--primary));
 }
 
 .tile-breathe::after {
@@ -579,7 +831,7 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--card);
+  background: var(--tile);
 }
 
 @keyframes tile-spin {

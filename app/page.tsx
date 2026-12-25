@@ -66,7 +66,7 @@ const Badge = ({ kind, className }: { kind?: "dev" | "new"; className?: string }
 const EXIT_MS = 220
 
 export default function KingshotAssistant() {
-  const { t, ready, favorite } = useSettings()
+  const { t, ready, favorites } = useSettings()
   const [tab, setTab] = useState<Tab>("home")
   const [active, setActive] = useState<ModuleId | null>(null)
   const [closing, setClosing] = useState(false)
@@ -137,12 +137,12 @@ export default function KingshotAssistant() {
     badge: m.badge,
     name: t.home.modules[m.id].name,
     desc: t.home.modules[m.id].desc,
-    // Le module favori (réglages) a l'animation sur sa tuile.
-    animated: m.id === favorite,
+    // Les modules choisis dans les Réglages ont l'animation sur leur tuile.
+    animated: favorites.includes(m.id),
   }))
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="page-bg min-h-screen">
       {/* L'écran de l'onglet choisi : il apparaît en fondu quand l'onglet change. */}
       {ready && (
         <div
@@ -169,12 +169,12 @@ export default function KingshotAssistant() {
       {current && (
         <div
           className={cn(
-            "fixed inset-0 z-40 overflow-y-auto bg-background",
+            "module-bg fixed inset-0 z-40 overflow-y-auto",
             closing ? "module-exit" : "module-enter"
           )}
           style={{ transformOrigin: origin }}
         >
-          <div className="sticky top-0 z-10 border-b border-border/50 bg-background/95">
+          <div className="sticky top-0 z-10 border-b border-border/50 bg-bar/95">
             <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
               <button
                 type="button"

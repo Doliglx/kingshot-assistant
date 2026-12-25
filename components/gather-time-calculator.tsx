@@ -244,7 +244,7 @@ export function GatherTimeCalculator() {
               <Zap className="h-4 w-4" />
               {t.gather.boosted}
             </span>
-            <span className="rounded-md bg-primary/20 px-2 py-0.5 text-primary">+{addedSpeed}%</span>
+            <span className="rounded-md bg-primary/20 px-2 py-0.5 text-primary [[data-style]_&]:bg-primary/10">+{addedSpeed}%</span>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 pt-6">

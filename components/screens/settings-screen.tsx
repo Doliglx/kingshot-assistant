@@ -1,14 +1,15 @@
 "use client"
 
-// Réglages : royaume, jeton jeablist, mes héros, module animé, notifications, langue, couleur, sauvegarde.
+// Réglages : royaume, jeton jeablist, mes héros, modules animés, notifications, langue, thème, couleur, sauvegarde.
 
 import { useEffect, useState } from "react"
 import { Bell, Check, Crown, Download, Eye, EyeOff, Globe, HardDriveDownload, KeyRound, Moon, Palette, RotateCcw, Smartphone, Sun, SunMoon, Upload, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { LANGS, LANG_NAMES, isLang } from "@/lib/messages"
-import { ACCENT_PRESETS, DEFAULT_HUE, accentColor, useSettings } from "@/components/app-settings"
+import { ACCENT_PRESETS, useSettings } from "@/components/app-settings"
 import { BackupDialog } from "@/components/backup-dialog"
 import { HeroRosterPanel } from "@/components/hero-roster-panel"
+import { StylePicker } from "@/components/style-picker"
 import { Panel, ScreenHeader } from "@/components/screens/parts"
 import { SCREEN_TEXT } from "@/lib/locales/screens"
 import { APP_VERSION } from "@/lib/app-version"
@@ -16,7 +17,7 @@ import { ApiError, apiGet, readQuota, type Quota } from "@/lib/jeablist/api"
 import { useToken } from "@/lib/jeablist/hooks"
 import { saveToken } from "@/lib/jeablist/token"
 import { MODULE_IDS } from "@/lib/module-order"
-import { THEME_MODES } from "@/lib/theme"
+import { THEME_MODES, accentCss, hasOwnHue, styleOf } from "@/lib/theme"
 import { canNotify, ensureNotificationPermission, notificationsGranted } from "@/lib/reminder-native"
 
 type Msg = { ok: boolean; text: string } | null
@@ -38,7 +39,7 @@ const THEME_ICONS = { light: Sun, dark: Moon, system: Smartphone }
 const labelCls = "text-xs font-semibold uppercase tracking-wider text-muted-foreground"
 
 export function SettingsScreen() {
-  const { t, lang, hue, theme, shownTheme, kingdom, favorite, setLang, setHue, setTheme, setKingdom, setFavorite } = useSettings()
+  const { t, lang, hue, defaultHue, theme, shownStyle, kingdom, favorites, setLang, setHue, setTheme, setKingdom, setFavorites, toggleFavorite } = useSettings()
   const X = SCREEN_TEXT[lang]
   const S = X.settings
   const C = X.common
@@ -180,21 +181,43 @@ export function SettingsScreen() {
       <HeroRosterPanel />
 
       <Panel title={S.animationTitle} icon={Crown} note={S.animationHelp}>
-        <label className="block space-y-2">
+        <div className="flex items-center justify-between gap-3">
           <span className={labelCls}>{S.animationLabel}</span>
-          <select
-            value={favorite ?? ""}
-            onChange={(e) => setFavorite(e.target.value === "" ? null : e.target.value)}
-            className={fieldCls}
-          >
-            <option value="">{S.animationNone}</option>
-            {MODULE_IDS.map((id) => (
-              <option key={id} value={id}>
-                {t.home.modules[id].name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div className="flex shrink-0 gap-2">
+            <button type="button" onClick={() => setFavorites(MODULE_IDS)} disabled={favorites.length === MODULE_IDS.length} className={cn(buttonCls, "h-9")}>
+              {S.animationAll}
+            </button>
+            <button type="button" onClick={() => setFavorites([])} disabled={favorites.length === 0} className={cn(buttonCls, "h-9")}>
+              {S.animationNone}
+            </button>
+          </div>
+        </div>
+        <div role="group" aria-label={S.animationLabel} className="grid grid-cols-2 gap-2">
+          {MODULE_IDS.map((id) => {
+            const on = favorites.includes(id)
+            return (
+              <button
+                key={id}
+                type="button"
+                data-glow={id}
+                aria-pressed={on}
+                onClick={() => toggleFavorite(id)}
+                className={cn(
+                  "flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm leading-tight transition active:scale-95",
+                  on ? "border-primary/60 bg-primary/10 font-semibold" : "border-border/50 text-muted-foreground"
+                )}
+              >
+                <span
+                  className={cn("flex size-4 shrink-0 items-center justify-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60")}
+                  aria-hidden
+                >
+                  {on && <Check className="size-3" strokeWidth={3} />}
+                </span>
+                <span className="min-w-0">{t.home.modules[id].name}</span>
+              </button>
+            )
+          })}
+        </div>
       </Panel>
 
       <Panel title={S.notificationsTitle} icon={Bell}>
@@ -253,9 +276,14 @@ export function SettingsScreen() {
             )
           })}
         </div>
+        <StylePicker />
       </Panel>
 
-      <Panel title={t.settings.accent} icon={Palette}>
+      <Panel
+        title={t.settings.accent}
+        icon={Palette}
+        note={hasOwnHue(shownStyle) ? t.settings.accentOwn(t.settings.styles[shownStyle]) : shownStyle === "teinte" ? t.settings.accentTint : null}
+      >
         <div className="flex flex-wrap gap-3">
           {ACCENT_PRESETS.map((p) => (
             <button
@@ -264,13 +292,13 @@ export function SettingsScreen() {
               onClick={() => setHue(p.hue)}
               aria-label={p.id}
               aria-pressed={hue === p.hue}
-              style={{ backgroundColor: accentColor(p.hue, shownTheme) }}
+              style={{ backgroundColor: accentCss(styleOf(shownStyle, p.hue).accent, p.hue) }}
               className={cn(
                 "flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90",
                 hue === p.hue ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : "opacity-80"
               )}
             >
-              {hue === p.hue && <Check className="h-5 w-5 text-white" aria-hidden />}
+              {hue === p.hue && <Check className="h-5 w-5 text-primary-foreground" aria-hidden />}
             </button>
           ))}
         </div>
@@ -291,8 +319,8 @@ export function SettingsScreen() {
           <p className="text-xs text-muted-foreground">{t.settings.autoSaved}</p>
           <button
             type="button"
-            onClick={() => setHue(DEFAULT_HUE)}
-            disabled={hue === DEFAULT_HUE}
+            onClick={() => setHue(defaultHue)}
+            disabled={hue === defaultHue}
             className={cn(buttonCls, "w-full whitespace-nowrap sm:w-auto")}
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden />

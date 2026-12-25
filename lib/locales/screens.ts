@@ -110,6 +110,7 @@ export interface ScreenText {
     tier: (tier: string) => string
     animationTitle: string
     animationLabel: string
+    animationAll: string
     animationNone: string
     animationHelp: string
     notificationsTitle: string
@@ -244,10 +245,11 @@ const EN: ScreenText = {
     quota: (remaining, limit) => `Requests left today: ${remaining} / ${limit}`,
     tier: (tier) => `Plan: ${tier}`,
     animationTitle: "Animation",
-    animationLabel: "Animated module",
+    animationLabel: "Animated modules",
+    animationAll: "All",
     animationNone: "None",
     animationHelp:
-      "The chosen module gets an animated glow on its tile. The BETA TEST and NEW badges keep their animation.",
+      "Tap the modules whose tile should have the animated glow. The BETA TEST and NEW badges keep their animation.",
     notificationsTitle: "Notifications",
     notificationsGranted: "Allowed",
     notificationsDenied: "Denied",
@@ -381,10 +383,11 @@ const FR: ScreenText = {
     quota: (remaining, limit) => `Requêtes restantes aujourd'hui : ${remaining} / ${limit}`,
     tier: (tier) => `Plan : ${tier}`,
     animationTitle: "Animation",
-    animationLabel: "Module animé",
+    animationLabel: "Modules animés",
+    animationAll: "Tous",
     animationNone: "Aucun",
     animationHelp:
-      "Le module choisi a un halo animé sur sa tuile. Les badges BETA TEST et NEW gardent leur animation.",
+      "Touche les modules dont la tuile doit avoir le halo animé. Les badges BETA TEST et NEW gardent leur animation.",
     notificationsTitle: "Notifications",
     notificationsGranted: "Autorisées",
     notificationsDenied: "Refusées",
